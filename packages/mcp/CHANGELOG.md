@@ -1,5 +1,12 @@
 # @silvanexum/mcp
 
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies [dc85d5c]
+  - @silvanexum/sdk@0.7.0
+
 ## 0.6.3
 
 ### Patch Changes

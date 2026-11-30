@@ -1029,6 +1029,41 @@ class Gateway(_Base):
         """30-day totals, per-model/agent/customer breakdowns and recent calls."""
         return self._http.request("GET", "/gateway/usage")
 
+    def prices(self) -> dict:
+        """Your org's own model prices: ``{"prices": [...]}``. They override the built-in
+        table for gateway and ``sx.meter`` calls."""
+        return self._http.request("GET", "/gateway/prices")
+
+    def set_price(
+        self,
+        model: str,
+        *,
+        provider: str = "*",
+        input_usd_per_1m: float = 0,
+        output_usd_per_1m: float = 0,
+        cached_input_usd_per_1m: Optional[float] = None,
+        gpu_hour_usd: Optional[float] = None,
+    ) -> dict:
+        """Set your price for a model, e.g. a self-hosted or edge model priced by your
+        own hardware. ``model`` is an exact id or a prefix ending in ``*``; ``provider``
+        defaults to ``"*"`` (any). Replaces an existing price for the same pair::
+
+            sx.gateway.set_price("llama-3.1-*", provider="other", gpu_hour_usd=1.2)
+        """
+        body = {
+            "provider": provider,
+            "model": model,
+            "inputUsdPer1M": input_usd_per_1m,
+            "outputUsdPer1M": output_usd_per_1m,
+            "cachedInputUsdPer1M": cached_input_usd_per_1m,
+            "gpuHourUsd": gpu_hour_usd,
+        }
+        return self._http.request("PUT", "/gateway/prices", json={k: v for k, v in body.items() if v is not None})
+
+    def delete_price(self, price_id: str) -> None:
+        """Remove one of your prices; that model falls back to the built-in table."""
+        self._http.request("DELETE", f"/gateway/prices/{price_id}")
+
 
 class Mesh(_Base):
     """M03 A2A gateway — agents hiring agents — ``sx.mesh``.

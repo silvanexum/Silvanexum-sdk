@@ -27,9 +27,32 @@ export interface MeterEvent extends Partial<MeterUsage>, MeterAttribution {
   status?: "success" | "error";
   /** ISO timestamp; must be within the last 7 days. Defaults to receipt time. */
   occurredAt?: string;
+  /** The hold from `reserve()` this call settles. */
+  reservationId?: string;
 }
 
-export type MeterCheckResult = { allowed: true } | { allowed: false; error?: string; message?: string; details?: unknown };
+export interface MeterCheckOptions {
+  agent?: string;
+  customer?: string;
+  provider?: MeterProvider;
+  model?: string;
+  /** Your own estimate of the spend about to happen, in credits. */
+  projectedCredits?: number;
+  traceId?: string;
+}
+
+export interface ReserveOptions extends MeterCheckOptions {
+  /** Prompt tokens you are about to send (used with `maxOutputTokens` when `projectedCredits` is not given). */
+  inputTokens?: number;
+  /** The output cap you set on the provider call. */
+  maxOutputTokens?: number;
+  /** How long the hold lives before it is charged in full. Default 900. */
+  holdSeconds?: number;
+}
+
+export type MeterCheckResult =
+  | { allowed: true; reservationId?: string | null; heldCredits?: number }
+  | { allowed: false; error?: string; message?: string; details?: unknown };
 
 /** Thrown by `track({ check: true })` when a block-mode budget is exhausted. */
 export class BudgetExceededError extends SilvanexumError {}
@@ -77,6 +100,12 @@ export function usageFromResponse(provider: Exclude<MeterProvider, "other">, res
 export interface TrackOptions extends MeterAttribution {
   /** Run `check()` first and throw BudgetExceededError instead of making the call. */
   check?: boolean;
+  /**
+   * Hold the call's worst case before it runs, so parallel calls can't overshoot a
+   * block budget; the reported usage settles the hold. Throws BudgetExceededError
+   * when it doesn't fit.
+   */
+  reserve?: Pick<ReserveOptions, "inputTokens" | "maxOutputTokens" | "projectedCredits" | "holdSeconds">;
   /** Surface reporting failures instead of logging them (default: never break the caller). */
   throwOnReportError?: boolean;
   /** Pull usage from what `fn` returned (default: `usageFromResponse` for known providers). */
@@ -97,9 +126,29 @@ export class MeterResource {
   constructor(private readonly http: HttpClient) {}
 
   /** Budget pre-flight. Resolves `{ allowed: false, ... }` (never throws) when a block budget is exhausted. */
-  async check(opts: { agent?: string; customer?: string; model?: string; projectedCredits?: number } = {}): Promise<MeterCheckResult> {
+  async check(opts: MeterCheckOptions = {}): Promise<MeterCheckResult> {
+    return this.preflight(opts);
+  }
+
+  /**
+   * Hold the worst-case cost of a call you are about to make against block
+   * budgets. Pass `projectedCredits`, or `model` + `inputTokens` + `maxOutputTokens`
+   * to have it priced server-side. Report the call with the returned
+   * `reservationId` to settle the hold, or `release()` it if the call never ran.
+   * `reservationId` is null when no block budget covers the call.
+   */
+  async reserve(opts: ReserveOptions): Promise<MeterCheckResult> {
+    return this.preflight({ ...opts, reserve: true });
+  }
+
+  /** Drop a hold whose call never ran. */
+  async release(reservationId: string): Promise<{ released: boolean }> {
+    return this.http.request({ method: "POST", path: "/meter/release", body: { reservationId } });
+  }
+
+  private async preflight(body: MeterCheckOptions | (ReserveOptions & { reserve: true })): Promise<MeterCheckResult> {
     try {
-      return await this.http.request<MeterCheckResult>({ method: "POST", path: "/meter/check", body: opts });
+      return await this.http.request<MeterCheckResult>({ method: "POST", path: "/meter/check", body });
     } catch (e) {
       if (e instanceof SilvanexumError && e.status === 402) {
         return { allowed: false, ...(obj(e.body) as { error?: string; message?: string }) };
@@ -120,7 +169,14 @@ export class MeterResource {
    * unchanged; a reporting failure is logged, not thrown (unless asked).
    */
   async track<T>(provider: MeterProvider, model: string, opts: TrackOptions, fn: () => Promise<T>): Promise<T> {
-    if (opts.check) {
+    let reservationId: string | undefined;
+    if (opts.reserve) {
+      const verdict = await this.reserve({ ...opts.reserve, agent: opts.agent, customer: opts.customer, traceId: opts.traceId, provider, model });
+      if (!verdict.allowed) {
+        throw new BudgetExceededError(verdict.message ?? "Budget exhausted.", { status: 402, code: "budget_exceeded" });
+      }
+      reservationId = verdict.reservationId ?? undefined;
+    } else if (opts.check) {
       const verdict = await this.check({ agent: opts.agent, customer: opts.customer, model });
       if (!verdict.allowed) {
         throw new BudgetExceededError(verdict.message ?? "Budget exhausted.", { status: 402, code: "budget_exceeded" });
@@ -152,6 +208,7 @@ export class MeterResource {
         agent: opts.agent,
         customer: opts.customer,
         traceId: opts.traceId,
+        reservationId,
       });
       if (opts.throwOnReportError) {
         await report;

@@ -70,6 +70,24 @@ await sx.budgets.create({
 console.table(await sx.spending.summary({ groupBy: "agent" }));
 ```
 
+**4. Hard caps with parallel agents.** Hold a call's worst case before it runs,
+so many agents at once can't all pass the same check. The reported usage settles
+the hold; a hold that never gets usage is charged in full when it expires.
+
+```ts
+await sx.meter.track("openai", "gpt-4o", { customer: "acme", reserve: { inputTokens: 2_000, maxOutputTokens: 1_024 } },
+  () => openai.chat.completions.create({ model: "gpt-4o", max_tokens: 1024, messages }));
+```
+
+Gateway calls under a block budget are held automatically.
+
+**5. Your own model prices.** Self-hosted and edge models cost what your hardware
+costs. Price them per token, per GPU hour, or both:
+
+```ts
+await sx.gateway.setPrice({ provider: "other", model: "llama-3.1-*", gpuHourUsd: 1.2 });
+```
+
 Python works the same way; see [`packages/sdk-py`](packages/sdk-py).
 
 ## Repo layout

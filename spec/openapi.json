@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Silvanexum API",
-    "version": "0.3.0",
+    "version": "0.6.3",
     "description": "Proof-ranked agent platform API. Generated from src/shared/* Zod contracts. Operations tagged `x-status: planned` are specified (M11 P0) but not yet live."
   },
   "servers": [
@@ -26,7 +26,8 @@
           "anthropic",
           "openai",
           "google",
-          "ollama"
+          "ollama",
+          "nvidia"
         ]
       },
       "ModelLimitTier": {
@@ -128,7 +129,8 @@
               "anthropic",
               "openai",
               "google",
-              "ollama"
+              "ollama",
+              "nvidia"
             ]
           },
           "id": {
@@ -231,7 +233,8 @@
               "anthropic",
               "openai",
               "google",
-              "ollama"
+              "ollama",
+              "nvidia"
             ]
           },
           "source": {
@@ -255,7 +258,8 @@
                     "anthropic",
                     "openai",
                     "google",
-                    "ollama"
+                    "ollama",
+                    "nvidia"
                   ]
                 },
                 "id": {
@@ -633,7 +637,8 @@
               "anthropic",
               "openai",
               "google",
-              "ollama"
+              "ollama",
+              "nvidia"
             ]
           },
           "model": {
@@ -693,7 +698,8 @@
                   "anthropic",
                   "openai",
                   "google",
-                  "ollama"
+                  "ollama",
+                  "nvidia"
                 ]
               },
               "model": {
@@ -787,7 +793,8 @@
                   "anthropic",
                   "openai",
                   "google",
-                  "ollama"
+                  "ollama",
+                  "nvidia"
                 ]
               },
               "model": {
@@ -884,7 +891,8 @@
                   "anthropic",
                   "openai",
                   "google",
-                  "ollama"
+                  "ollama",
+                  "nvidia"
                 ]
               },
               "model": {
@@ -3703,7 +3711,8 @@
               "anthropic",
               "openai",
               "google",
-              "ollama"
+              "ollama",
+              "nvidia"
             ]
           },
           "apiKey": {
@@ -3742,7 +3751,8 @@
               "anthropic",
               "openai",
               "google",
-              "ollama"
+              "ollama",
+              "nvidia"
             ]
           },
           "label": {
@@ -4104,7 +4114,8 @@
                   "anthropic",
                   "openai",
                   "google",
-                  "ollama"
+                  "ollama",
+                  "nvidia"
                 ]
               },
               "model": {
@@ -7848,7 +7859,8 @@
               "anthropic",
               "openai",
               "google",
-              "ollama"
+              "ollama",
+              "nvidia"
             ]
           },
           "id": {
@@ -7897,7 +7909,8 @@
               "anthropic",
               "openai",
               "google",
-              "ollama"
+              "ollama",
+              "nvidia"
             ]
           },
           "id": {
@@ -7966,7 +7979,8 @@
               "anthropic",
               "openai",
               "google",
-              "ollama"
+              "ollama",
+              "nvidia"
             ]
           },
           "id": {
@@ -8008,7 +8022,8 @@
                 "anthropic",
                 "openai",
                 "google",
-                "ollama"
+                "ollama",
+                "nvidia"
               ]
             },
             "default": []
@@ -8026,7 +8041,8 @@
                         "anthropic",
                         "openai",
                         "google",
-                        "ollama"
+                        "ollama",
+                        "nvidia"
                       ]
                     },
                     "id": {
@@ -8057,7 +8073,8 @@
                     "anthropic",
                     "openai",
                     "google",
-                    "ollama"
+                    "ollama",
+                    "nvidia"
                   ]
                 },
                 "id": {
@@ -8170,7 +8187,8 @@
                 "anthropic",
                 "openai",
                 "google",
-                "ollama"
+                "ollama",
+                "nvidia"
               ]
             }
           },
@@ -8187,7 +8205,8 @@
                         "anthropic",
                         "openai",
                         "google",
-                        "ollama"
+                        "ollama",
+                        "nvidia"
                       ]
                     },
                     "id": {
@@ -8218,7 +8237,8 @@
                     "anthropic",
                     "openai",
                     "google",
-                    "ollama"
+                    "ollama",
+                    "nvidia"
                   ]
                 },
                 "id": {
@@ -8338,7 +8358,8 @@
                       "anthropic",
                       "openai",
                       "google",
-                      "ollama"
+                      "ollama",
+                      "nvidia"
                     ]
                   },
                   "id": {
@@ -8368,7 +8389,8 @@
                     "anthropic",
                     "openai",
                     "google",
-                    "ollama"
+                    "ollama",
+                    "nvidia"
                   ]
                 },
                 "id": {
@@ -8394,7 +8416,8 @@
                     "anthropic",
                     "openai",
                     "google",
-                    "ollama"
+                    "ollama",
+                    "nvidia"
                   ]
                 },
                 "id": {
@@ -8540,7 +8563,8 @@
                     "anthropic",
                     "openai",
                     "google",
-                    "ollama"
+                    "ollama",
+                    "nvidia"
                   ]
                 },
                 "id": {
@@ -8618,7 +8642,8 @@
                       "anthropic",
                       "openai",
                       "google",
-                      "ollama"
+                      "ollama",
+                      "nvidia"
                     ]
                   },
                   "id": {
@@ -8981,7 +9006,8 @@
                   "anthropic",
                   "openai",
                   "google",
-                  "ollama"
+                  "ollama",
+                  "nvidia"
                 ]
               },
               "model": {
@@ -9041,7 +9067,8 @@
                   "anthropic",
                   "openai",
                   "google",
-                  "ollama"
+                  "ollama",
+                  "nvidia"
                 ]
               },
               "model": {
@@ -9108,7 +9135,8 @@
                   "anthropic",
                   "openai",
                   "google",
-                  "ollama"
+                  "ollama",
+                  "nvidia"
                 ]
               },
               "model": {
@@ -9244,7 +9272,8 @@
                   "anthropic",
                   "openai",
                   "google",
-                  "ollama"
+                  "ollama",
+                  "nvidia"
                 ]
               },
               "model": {
@@ -15136,7 +15165,9 @@
             "enum": [
               "org",
               "project",
-              "agent"
+              "agent",
+              "agent_key",
+              "customer"
             ]
           },
           "scopeId": {
@@ -15144,6 +15175,18 @@
               {
                 "type": "string",
                 "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopeKey": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
               },
               {
                 "type": "null"
@@ -15250,7 +15293,9 @@
             "enum": [
               "org",
               "project",
-              "agent"
+              "agent",
+              "agent_key",
+              "customer"
             ]
           }
         },
@@ -15270,10 +15315,18 @@
             "enum": [
               "org",
               "project",
-              "agent"
+              "agent",
+              "agent_key",
+              "customer"
             ]
           },
           "scopeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopeKey": {
             "type": [
               "string",
               "null"
@@ -15339,6 +15392,7 @@
           "name",
           "scopeType",
           "scopeId",
+          "scopeKey",
           "periodType",
           "limitCredits",
           "enforcement",
@@ -15367,10 +15421,18 @@
                 "enum": [
                   "org",
                   "project",
-                  "agent"
+                  "agent",
+                  "agent_key",
+                  "customer"
                 ]
               },
               "scopeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scopeKey": {
                 "type": [
                   "string",
                   "null"
@@ -15436,6 +15498,7 @@
               "name",
               "scopeType",
               "scopeId",
+              "scopeKey",
               "periodType",
               "limitCredits",
               "enforcement",

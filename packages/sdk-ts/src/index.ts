@@ -22,7 +22,8 @@ export {
 } from "./core/errors.js";
 export type { ErrorBody } from "./core/errors.js";
 export { BudgetExceededError, usageFromResponse } from "./resources/meter.js";
-export type { MeterEvent, MeterUsage, MeterProvider, MeterCheckResult, TrackOptions } from "./resources/meter.js";
+export type { MeterEvent, MeterUsage, MeterProvider, MeterCheckResult, MeterCheckOptions, ReserveOptions, TrackOptions } from "./resources/meter.js";
+export type { ModelPrice, ModelPriceInput } from "./resources/gateway.js";
 
 // Generated domain types — the single source of truth.
 export type * from "./generated/types.js";

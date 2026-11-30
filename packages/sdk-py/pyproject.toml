@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "silvanexum"
-version = "0.3.0"
+version = "0.4.0"
 description = "Official Python SDK for Silvanexum — the spend-control plane for AI agents. Meter, attribute, cap, and audit agent spend across a multi-agent mesh, on any model or rail. Typed pydantic models generated from the API's Zod contracts."
 readme = "README.md"
 requires-python = ">=3.9"

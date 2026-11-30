@@ -20,7 +20,7 @@ ConnectorStatus = Literal["pending", "connected", "error"]
 ExecutionStatus = Literal["success", "error"]
 MemberRole = Literal["owner", "admin", "member"]
 Plan = Literal["free", "team", "scale", "enterprise"]
-Provider = Literal["anthropic", "openai", "google", "ollama"]
+Provider = Literal["anthropic", "openai", "google", "ollama", "nvidia"]
 ProviderKeyStatus = Literal["valid", "invalid", "unchecked"]
 RunVisibility = Literal["private", "public"]
 
@@ -40,7 +40,7 @@ class AgentLineage(BaseModel):
 class AgentModelConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    provider: Literal["anthropic", "openai", "google", "ollama"]
+    provider: Literal["anthropic", "openai", "google", "ollama", "nvidia"]
     model: str
     systemPrompt: Optional[str] = None
     maxTokens: Optional[int] = None
@@ -444,8 +444,9 @@ class BudgetView(BaseModel):
 
     id: str
     name: str
-    scopeType: Literal["org", "project", "agent"]
+    scopeType: Literal["org", "project", "agent", "agent_key", "customer"]
     scopeId: Union[str, None]
+    scopeKey: Union[str, None]
     periodType: Literal["daily", "weekly", "monthly", "rolling_30d", "custom"]
     limitCredits: str
     enforcement: Literal["off", "alert", "block"]
@@ -458,7 +459,7 @@ class BudgetView(BaseModel):
 class BudgetsQuery(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    scopeType: Optional[Literal["org", "project", "agent"]] = None
+    scopeType: Optional[Literal["org", "project", "agent", "agent_key", "customer"]] = None
 
 class BuyCreditsInput(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -701,8 +702,9 @@ class CreateBudgetInput(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     name: str
-    scopeType: Literal["org", "project", "agent"]
+    scopeType: Literal["org", "project", "agent", "agent_key", "customer"]
     scopeId: Optional[str] = None
+    scopeKey: Optional[str] = None
     periodType: Literal["daily", "weekly", "monthly", "rolling_30d", "custom"]
     limitCredits: float
     enforcement: Optional[Literal["off", "alert", "block"]] = None
@@ -1215,7 +1217,7 @@ class ListingPricingView(BaseModel):
 class LiveModelsResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    provider: Literal["anthropic", "openai", "google", "ollama"]
+    provider: Literal["anthropic", "openai", "google", "ollama", "nvidia"]
     source: Literal["registry", "live"]
     keyConfigured: bool
     models: List[Dict[str, Any]]
@@ -1340,7 +1342,7 @@ class MeshTraceView(BaseModel):
 class ModelInfo(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    provider: Literal["anthropic", "openai", "google", "ollama"]
+    provider: Literal["anthropic", "openai", "google", "ollama", "nvidia"]
     id: str
     label: str
     contextWindow: int
@@ -1630,7 +1632,7 @@ class ProviderKeyView(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str
-    provider: Literal["anthropic", "openai", "google", "ollama"]
+    provider: Literal["anthropic", "openai", "google", "ollama", "nvidia"]
     label: Union[str, None]
     maskedHint: str
     status: Literal["valid", "invalid", "unchecked"]
@@ -1830,7 +1832,7 @@ class RoleView(BaseModel):
 class RoutingCandidate(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    provider: Literal["anthropic", "openai", "google", "ollama"]
+    provider: Literal["anthropic", "openai", "google", "ollama", "nvidia"]
     id: str
     score: float
     obsCostCredits: Union[float, None]
@@ -1868,14 +1870,14 @@ class RoutingDecisionsQuery(BaseModel):
 class RoutingFailover(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    provider: Literal["anthropic", "openai", "google", "ollama"]
+    provider: Literal["anthropic", "openai", "google", "ollama", "nvidia"]
     id: str
     error: str
 
 class RoutingModelRef(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    provider: Literal["anthropic", "openai", "google", "ollama"]
+    provider: Literal["anthropic", "openai", "google", "ollama", "nvidia"]
     id: str
 
 class RoutingPolicyView(BaseModel):
@@ -1885,7 +1887,7 @@ class RoutingPolicyView(BaseModel):
     agentId: str
     enabled: bool
     objective: Literal["min_cost", "min_latency", "max_quality", "balanced"]
-    allowedProviders: List[Literal["anthropic", "openai", "google", "ollama"]]
+    allowedProviders: List[Literal["anthropic", "openai", "google", "ollama", "nvidia"]]
     allowedModels: Optional[List[Dict[str, Any]]]
     fallbackChain: List[Dict[str, Any]]
     mustPassSuiteId: Union[str, None]
@@ -1952,7 +1954,7 @@ class SaveKeyResponse(BaseModel):
 class SaveProviderKeyInput(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    provider: Literal["anthropic", "openai", "google", "ollama"]
+    provider: Literal["anthropic", "openai", "google", "ollama", "nvidia"]
     apiKey: str
     label: Optional[str] = None
 
@@ -2301,7 +2303,7 @@ class UpsertRoutingPolicyInput(BaseModel):
 
     enabled: Optional[bool] = None
     objective: Optional[Literal["min_cost", "min_latency", "max_quality", "balanced"]] = None
-    allowedProviders: Optional[List[Literal["anthropic", "openai", "google", "ollama"]]] = None
+    allowedProviders: Optional[List[Literal["anthropic", "openai", "google", "ollama", "nvidia"]]] = None
     allowedModels: Optional[List[Dict[str, Any]]] = None
     fallbackChain: Optional[List[Dict[str, Any]]] = None
     mustPassSuiteId: Optional[str] = None

@@ -88,4 +88,50 @@ export class GatewayResource {
   async usage(): Promise<GatewayUsage> {
     return this.http.request<GatewayUsage>({ method: "GET", path: "/gateway/usage" });
   }
+
+  /** Your org's own model prices (they override the built-in table for gateway and `sx.meter` calls). */
+  async prices(): Promise<{ prices: ModelPrice[] }> {
+    return this.http.request({ method: "GET", path: "/gateway/prices" });
+  }
+
+  /**
+   * Set your price for a model, e.g. a self-hosted or edge model priced by your
+   * own hardware. `model` is an exact id or a prefix ending in `*`; `provider`
+   * defaults to `"*"` (any). Replaces an existing price for the same pair.
+   *
+   * ```ts
+   * await sx.gateway.setPrice({ provider: "other", model: "llama-3.1-*", gpuHourUsd: 1.2 });
+   * ```
+   */
+  async setPrice(input: ModelPriceInput): Promise<{ price: ModelPrice }> {
+    return this.http.request({ method: "PUT", path: "/gateway/prices", body: input });
+  }
+
+  /** Remove one of your prices; that model falls back to the built-in table. */
+  async deletePrice(id: string): Promise<void> {
+    await this.http.request({ method: "DELETE", path: `/gateway/prices/${encodeURIComponent(id)}` });
+  }
+}
+
+export interface ModelPriceInput {
+  /** A provider name, or "*" for any provider (default). */
+  provider?: "openai" | "anthropic" | "google" | "nvidia" | "nim" | "other" | "*";
+  /** An exact model id, or a prefix ending in "*". */
+  model: string;
+  inputUsdPer1M?: number;
+  outputUsdPer1M?: number;
+  cachedInputUsdPer1M?: number | null;
+  /** USD per GPU hour, charged on each call's wall-clock time. */
+  gpuHourUsd?: number | null;
+}
+
+export interface ModelPrice {
+  id: string;
+  provider: string;
+  model: string;
+  inputUsdPer1M: number;
+  outputUsdPer1M: number;
+  cachedInputUsdPer1M: number | null;
+  gpuHourUsd: number | null;
+  updatedAt: string;
 }

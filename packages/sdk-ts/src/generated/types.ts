@@ -28,7 +28,7 @@ export interface AgentLineage {
 }
 
 export interface AgentModelConfig {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   model: string;
   systemPrompt?: string;
   maxTokens?: number;
@@ -62,7 +62,7 @@ export interface AgentView {
   avatarUrl: string | null;
   specialties: Array<string>;
   config: {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   model: string;
   systemPrompt?: string;
   maxTokens?: number;
@@ -506,7 +506,7 @@ export interface BranchDetail {
   baseVersionId: string | null;
   name: string;
   config: {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   model: string;
   systemPrompt?: string;
   maxTokens?: number;
@@ -536,7 +536,7 @@ export interface BranchView {
   baseVersionId: string | null;
   name: string;
   config: {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   model: string;
   systemPrompt?: string;
   maxTokens?: number;
@@ -554,8 +554,9 @@ export interface BudgetStatusView {
   budget: {
   id: string;
   name: string;
-  scopeType: "org" | "project" | "agent";
+  scopeType: "org" | "project" | "agent" | "agent_key" | "customer";
   scopeId: string | null;
+  scopeKey: string | null;
   periodType: "daily" | "weekly" | "monthly" | "rolling_30d" | "custom";
   limitCredits: string;
   enforcement: "off" | "alert" | "block";
@@ -577,8 +578,9 @@ export interface BudgetStatusView {
 export interface BudgetView {
   id: string;
   name: string;
-  scopeType: "org" | "project" | "agent";
+  scopeType: "org" | "project" | "agent" | "agent_key" | "customer";
   scopeId: string | null;
+  scopeKey: string | null;
   periodType: "daily" | "weekly" | "monthly" | "rolling_30d" | "custom";
   limitCredits: string;
   enforcement: "off" | "alert" | "block";
@@ -590,7 +592,7 @@ export interface BudgetView {
 }
 
 export interface BudgetsQuery {
-  scopeType?: "org" | "project" | "agent";
+  scopeType?: "org" | "project" | "agent" | "agent_key" | "customer";
 }
 
 export interface BuyCreditsInput {
@@ -861,7 +863,7 @@ export interface CreateAgentInput {
   avatarUrl?: string;
   specialties?: Array<string>;
   config: {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   model: string;
   systemPrompt?: string;
   maxTokens?: number;
@@ -947,7 +949,7 @@ export interface CreateBranchInput {
   name: string;
   fromRun?: string;
   config?: {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   model: string;
   systemPrompt?: string;
   maxTokens?: number;
@@ -958,8 +960,9 @@ export interface CreateBranchInput {
 
 export interface CreateBudgetInput {
   name: string;
-  scopeType: "org" | "project" | "agent";
+  scopeType: "org" | "project" | "agent" | "agent_key" | "customer";
   scopeId?: string | null;
+  scopeKey?: string | null;
   periodType: "daily" | "weekly" | "monthly" | "rolling_30d" | "custom";
   limitCredits: number;
   enforcement?: "off" | "alert" | "block";
@@ -1584,11 +1587,11 @@ export interface ListingPricingView {
 }
 
 export interface LiveModelsResponse {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   source: "registry" | "live";
   keyConfigured: boolean;
   models: Array<{
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
   label: string;
   contextWindow: number;
@@ -1735,7 +1738,7 @@ export interface MeshTraceView {
 }
 
 export interface ModelInfo {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
   label: string;
   contextWindow: number;
@@ -2255,13 +2258,13 @@ export interface ProofBlock {
   replayableSampleRunId: string | null;
 }
 
-export type Provider = "anthropic" | "openai" | "google" | "ollama";
+export type Provider = "anthropic" | "openai" | "google" | "ollama" | "nvidia";
 
 export type ProviderKeyStatus = "valid" | "invalid" | "unchecked";
 
 export interface ProviderKeyView {
   id: string;
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   label: string | null;
   maskedHint: string;
   status: "valid" | "invalid" | "unchecked";
@@ -2575,7 +2578,7 @@ export interface RoleView {
 }
 
 export interface RoutingCandidate {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
   score: number;
   obsCostCredits: number | null;
@@ -2596,7 +2599,7 @@ export interface RoutingDecisionView {
   chosenProvider: string;
   chosenModel: string;
   candidates: Array<{
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
   score: number;
   obsCostCredits: number | null;
@@ -2609,7 +2612,7 @@ export interface RoutingDecisionView {
 }>;
   suiteRunId: string | null;
   failoverFrom: {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
   error: string;
 } | null;
@@ -2625,13 +2628,13 @@ export interface RoutingDecisionsQuery {
 }
 
 export interface RoutingFailover {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
   error: string;
 }
 
 export interface RoutingModelRef {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
 }
 
@@ -2640,13 +2643,13 @@ export interface RoutingPolicyView {
   agentId: string;
   enabled: boolean;
   objective: "min_cost" | "min_latency" | "max_quality" | "balanced";
-  allowedProviders: Array<"anthropic" | "openai" | "google" | "ollama">;
+  allowedProviders: Array<"anthropic" | "openai" | "google" | "ollama" | "nvidia">;
   allowedModels: Array<{
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
 }> | null;
   fallbackChain: Array<{
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
 }>;
   mustPassSuiteId: string | null;
@@ -2665,15 +2668,15 @@ export interface RoutingPolicyView {
 export interface RoutingPreview {
   objective: "min_cost" | "min_latency" | "max_quality" | "balanced";
   chosen: {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
 } | null;
   fallbackChain: Array<{
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
 }>;
   candidates: Array<{
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
   score: number;
   obsCostCredits: number | null;
@@ -2773,7 +2776,7 @@ export interface SaveKeyResponse {
 }
 
 export interface SaveProviderKeyInput {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   apiKey: string;
   label?: string;
 }
@@ -3084,7 +3087,7 @@ export interface TemplateDetail {
   deployCount: number;
   createdAt: string;
   config: {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   model: string;
   systemPrompt?: string;
   maxTokens?: number;
@@ -3143,7 +3146,7 @@ export interface UpdateAgentInput {
   avatarUrl?: string;
   specialties?: Array<string>;
   config?: {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   model: string;
   systemPrompt?: string;
   maxTokens?: number;
@@ -3171,7 +3174,7 @@ export interface UpdateAlertRuleInput {
 export interface UpdateBranchInput {
   name?: string;
   config?: {
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   model: string;
   systemPrompt?: string;
   maxTokens?: number;
@@ -3197,13 +3200,13 @@ export interface UpdateMemberInput {
 export interface UpsertRoutingPolicyInput {
   enabled?: boolean;
   objective?: "min_cost" | "min_latency" | "max_quality" | "balanced";
-  allowedProviders?: Array<"anthropic" | "openai" | "google" | "ollama">;
+  allowedProviders?: Array<"anthropic" | "openai" | "google" | "ollama" | "nvidia">;
   allowedModels?: Array<{
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
 }> | null;
   fallbackChain?: Array<{
-  provider: "anthropic" | "openai" | "google" | "ollama";
+  provider: "anthropic" | "openai" | "google" | "ollama" | "nvidia";
   id: string;
 }>;
   mustPassSuiteId?: string | null;

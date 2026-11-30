@@ -127,8 +127,10 @@ class Tracked:
 
 
 class _Track:
-    def __init__(self, meter: Meter, provider: str, model: str, *, agent, customer, trace_id, check, raise_on_error):
+    def __init__(self, meter: Meter, provider: str, model: str, *, agent, customer, trace_id, check, raise_on_error, reserve=None):
         self._meter = meter
+        self._reserve = reserve
+        self.reservation_id: Optional[str] = None
         self._tracked = Tracked(provider, model)
         self._attr = {"agent": agent, "customer": customer, "traceId": trace_id}
         self._check = check
@@ -136,7 +138,19 @@ class _Track:
         self._t0 = 0.0
 
     def __enter__(self) -> Tracked:
-        if self._check:
+        if self._reserve is not None:
+            verdict = self._meter.reserve(
+                agent=self._attr["agent"],
+                customer=self._attr["customer"],
+                trace_id=self._attr["traceId"],
+                provider=self._tracked.provider,
+                model=self._tracked.model,
+                **self._reserve,
+            )
+            if not verdict.get("allowed", True):
+                raise BudgetExceededError(verdict.get("message") or "Budget exhausted.", body=verdict, status=402, code="budget_exceeded")
+            self.reservation_id = verdict.get("reservationId")
+        elif self._check:
             verdict = self._meter.check(agent=self._attr["agent"], customer=self._attr["customer"], model=self._tracked.model)
             if not verdict.get("allowed", True):
                 raise BudgetExceededError(verdict.get("message") or "Budget exhausted.", body=verdict, status=402, code="budget_exceeded")
@@ -154,6 +168,8 @@ class _Track:
             "status": "error" if exc_type else "success",
             **{k: v for k, v in self._attr.items() if v is not None},
         }
+        if self.reservation_id:
+            event["reservationId"] = self.reservation_id
         try:
             self._meter.record_events([event])
         except SilvanexumError as e:
@@ -185,7 +201,49 @@ class Meter:
 
         Never raises for a blocked budget: you decide whether to skip the call.
         """
-        body = {"agent": agent, "customer": customer, "model": model, "projectedCredits": projected_credits}
+        return self._preflight({"agent": agent, "customer": customer, "model": model, "projectedCredits": projected_credits})
+
+    def reserve(
+        self,
+        *,
+        agent: Optional[str] = None,
+        customer: Optional[str] = None,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
+        input_tokens: Optional[int] = None,
+        max_output_tokens: Optional[int] = None,
+        projected_credits: Optional[float] = None,
+        hold_seconds: Optional[int] = None,
+        trace_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Hold the worst-case cost of a call you are about to make against block budgets.
+
+        Pass ``projected_credits``, or ``model`` + ``input_tokens`` + ``max_output_tokens``
+        to have it priced server-side. Report the call with the returned
+        ``reservationId`` to settle the hold, or :meth:`release` it if the call never
+        ran. Returns ``{"allowed": False, ...}`` (never raises) when it doesn't fit;
+        ``reservationId`` is None when no block budget covers the call.
+        """
+        return self._preflight(
+            {
+                "reserve": True,
+                "agent": agent,
+                "customer": customer,
+                "provider": provider,
+                "model": model,
+                "inputTokens": input_tokens,
+                "maxOutputTokens": max_output_tokens,
+                "projectedCredits": projected_credits,
+                "holdSeconds": hold_seconds,
+                "traceId": trace_id,
+            }
+        )
+
+    def release(self, reservation_id: str) -> Dict[str, Any]:
+        """Drop a hold whose call never ran. Returns ``{"released": bool}``."""
+        return self._http.request("POST", "/meter/release", json={"reservationId": reservation_id})
+
+    def _preflight(self, body: Dict[str, Any]) -> Dict[str, Any]:
         try:
             return self._http.request("POST", "/meter/check", json={k: v for k, v in body.items() if v is not None})
         except SilvanexumError as e:
@@ -208,8 +266,12 @@ class Meter:
         customer: Optional[str] = None,
         trace_id: Optional[str] = None,
         occurred_at: Optional[str] = None,
+        reservation_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Report one provider call. Priced server-side. Returns ``{"recorded", "costCredits"}``."""
+        """Report one provider call. Priced server-side. Returns ``{"recorded", "costCredits"}``.
+
+        ``reservation_id`` settles the hold from :meth:`reserve`.
+        """
         event = {
             "provider": provider,
             "model": model,
@@ -223,6 +285,7 @@ class Meter:
             "customer": customer,
             "traceId": trace_id,
             "occurredAt": occurred_at,
+            "reservationId": reservation_id,
         }
         return self.record_events([{k: v for k, v in event.items() if v is not None}])
 
@@ -266,13 +329,19 @@ class Meter:
         trace_id: Optional[str] = None,
         check: bool = False,
         raise_on_error: bool = False,
+        reserve: Optional[Dict[str, Any]] = None,
     ) -> _Track:
         """Context manager that times a call and reports its usage on exit.
 
         ``check=True`` runs :meth:`check` first and raises :class:`BudgetExceededError`
         when a block-mode budget is exhausted, so the call never happens.
         ``raise_on_error=True`` surfaces reporting failures instead of logging them.
+        ``reserve={"input_tokens": ..., "max_output_tokens": ...}`` (or
+        ``{"projected_credits": ...}``, optionally ``"hold_seconds"``) holds the
+        call's worst case first, so parallel calls can't overshoot a block budget;
+        the reported usage settles the hold. Raises :class:`BudgetExceededError`
+        when it doesn't fit.
         """
         if provider not in PROVIDERS:
             raise ValueError(f"provider must be one of {PROVIDERS}")
-        return _Track(self, provider, model, agent=agent, customer=customer, trace_id=trace_id, check=check, raise_on_error=raise_on_error)
+        return _Track(self, provider, model, agent=agent, customer=customer, trace_id=trace_id, check=check, raise_on_error=raise_on_error, reserve=reserve)

@@ -87,3 +87,55 @@ test("usageFromResponse reads NVIDIA NIM (hosted and self-hosted) like OpenAI", 
   assert.deepEqual(usageFromResponse("nvidia", response), expected);
   assert.deepEqual(usageFromResponse("nim", response), expected);
 });
+
+test("reserve() sends a held pre-flight; release() drops the hold", async () => {
+  const { fetch, calls } = mockFetch((url) =>
+    url.endsWith("/meter/release") ? { status: 200, json: { released: true } } : { status: 200, json: { allowed: true, reservationId: "r-1", heldCredits: 0.4 } },
+  );
+  const sx = new Silvanexum({ apiKey: "sx_test", baseUrl: "https://api.test", fetch });
+  const held = await sx.meter.reserve({ customer: "acme", provider: "openai", model: "gpt-4o", inputTokens: 1000, maxOutputTokens: 500 });
+  assert.deepEqual(held, { allowed: true, reservationId: "r-1", heldCredits: 0.4 });
+  assert.equal(calls[0]!.url, "https://api.test/meter/check");
+  assert.equal(calls[0]!.body.reserve, true);
+  assert.equal(calls[0]!.body.maxOutputTokens, 500);
+  assert.deepEqual(await sx.meter.release("r-1"), { released: true });
+  assert.deepEqual(calls[1]!.body, { reservationId: "r-1" });
+});
+
+test("track({ reserve }) holds first and settles the hold with the reported usage", async () => {
+  const { fetch, calls } = mockFetch((url) =>
+    url.endsWith("/meter/check") ? { status: 200, json: { allowed: true, reservationId: "r-2" } } : { status: 200, json: { recorded: 1, costCredits: 0.1 } },
+  );
+  const sx = new Silvanexum({ apiKey: "sx_test", baseUrl: "https://api.test", fetch });
+  await sx.meter.track("openai", "gpt-4o", { customer: "acme", reserve: { inputTokens: 100, maxOutputTokens: 200 } }, async () => ({
+    usage: { prompt_tokens: 90, completion_tokens: 40 },
+  }));
+  assert.equal(calls[0]!.body.reserve, true);
+  assert.equal(calls[0]!.body.model, "gpt-4o");
+  assert.equal(calls[1]!.body.events[0].reservationId, "r-2");
+});
+
+test("track({ reserve }) throws BudgetExceededError and never runs the call when the hold doesn't fit", async () => {
+  const { fetch } = mockFetch(() => ({ status: 402, json: { allowed: false, error: "budget_exceeded", message: "no room" } }));
+  const sx = new Silvanexum({ apiKey: "sx_test", baseUrl: "https://api.test", fetch, maxRetries: 0 });
+  let ran = false;
+  await assert.rejects(
+    sx.meter.track("openai", "gpt-4o", { reserve: { projectedCredits: 5 } }, async () => {
+      ran = true;
+      return {};
+    }),
+    BudgetExceededError,
+  );
+  assert.equal(ran, false);
+});
+
+test("gateway prices: list, set and delete", async () => {
+  const price = { id: "p-1", provider: "other", model: "llama-*", inputUsdPer1M: 0, outputUsdPer1M: 0, cachedInputUsdPer1M: null, gpuHourUsd: 1.2, updatedAt: "2026-11-30T00:00:00Z" };
+  const { fetch, calls } = mockFetch((url) => (url.endsWith("/p-1") ? { status: 204 } : url.endsWith("/gateway/prices") ? { status: 200, json: { price, prices: [price] } } : { status: 404 }));
+  const sx = new Silvanexum({ apiKey: "sx_test", baseUrl: "https://api.test", fetch });
+  assert.equal((await sx.gateway.setPrice({ provider: "other", model: "llama-*", gpuHourUsd: 1.2 })).price.id, "p-1");
+  assert.equal(calls[0]!.body.gpuHourUsd, 1.2);
+  assert.equal((await sx.gateway.prices()).prices.length, 1);
+  await sx.gateway.deletePrice("p-1");
+  assert.equal(calls[2]!.url, "https://api.test/gateway/prices/p-1");
+});

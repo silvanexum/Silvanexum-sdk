@@ -107,3 +107,68 @@ def test_usage_from_response_reads_nvidia_nim_like_openai():
     expected = {"inputTokens": 1000, "outputTokens": 500, "cacheReadTokens": 0, "cacheWriteTokens": 0}
     assert usage_from_response("nvidia", response) == expected
     assert usage_from_response("nim", response) == expected
+
+
+def test_reserve_and_release():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, json.loads(request.content or b"{}")))
+        if request.url.path == "/meter/release":
+            return httpx.Response(200, json={"released": True})
+        return httpx.Response(200, json={"allowed": True, "reservationId": "r-1", "heldCredits": 0.4})
+
+    sx = make_client(handler)
+    held = sx.meter.reserve(customer="acme", provider="openai", model="gpt-4o", input_tokens=1000, max_output_tokens=500)
+    assert held["reservationId"] == "r-1"
+    path, body = seen[0]
+    assert path == "/meter/check"
+    assert body == {"reserve": True, "customer": "acme", "provider": "openai", "model": "gpt-4o", "inputTokens": 1000, "maxOutputTokens": 500}
+    assert sx.meter.release("r-1") == {"released": True}
+    assert seen[1] == ("/meter/release", {"reservationId": "r-1"})
+
+
+def test_track_with_reserve_settles_the_hold():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, json.loads(request.content or b"{}")))
+        if request.url.path == "/meter/check":
+            return httpx.Response(200, json={"allowed": True, "reservationId": "r-2"})
+        return httpx.Response(200, json={"recorded": 1, "costCredits": 0.1})
+
+    sx = make_client(handler)
+    with sx.meter.track("openai", "gpt-4o", customer="acme", reserve={"input_tokens": 100, "max_output_tokens": 200}) as t:
+        t.set_usage(input_tokens=90, output_tokens=40)
+    assert seen[0][1]["reserve"] is True and seen[0][1]["maxOutputTokens"] == 200 and seen[0][1]["model"] == "gpt-4o"
+    assert seen[1][1]["events"][0]["reservationId"] == "r-2"
+
+
+def test_track_with_reserve_raises_before_the_call_when_it_does_not_fit():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(402, json={"allowed": False, "error": "budget_exceeded", "message": "no room"})
+
+    sx = make_client(handler)
+    ran = False
+    with pytest.raises(BudgetExceededError):
+        with sx.meter.track("openai", "gpt-4o", reserve={"projected_credits": 5}):
+            ran = True
+    assert ran is False
+
+
+def test_gateway_prices():
+    seen = []
+    price = {"id": "p-1", "provider": "other", "model": "llama-*", "inputUsdPer1M": 0, "outputUsdPer1M": 0, "cachedInputUsdPer1M": None, "gpuHourUsd": 1.2, "updatedAt": "x"}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, request.url.path, json.loads(request.content or b"{}")))
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        return httpx.Response(200, json={"price": price, "prices": [price]})
+
+    sx = make_client(handler)
+    assert sx.gateway.set_price("llama-*", provider="other", gpu_hour_usd=1.2)["price"]["id"] == "p-1"
+    assert seen[0] == ("PUT", "/gateway/prices", {"provider": "other", "model": "llama-*", "inputUsdPer1M": 0, "outputUsdPer1M": 0, "gpuHourUsd": 1.2})
+    assert len(sx.gateway.prices()["prices"]) == 1
+    assert sx.gateway.delete_price("p-1") is None
+    assert seen[2][:2] == ("DELETE", "/gateway/prices/p-1")

@@ -76,6 +76,32 @@ openai = OpenAI(
 )
 ```
 
+## Hard caps with parallel agents
+
+Hold a call's worst case before it runs, so many agents at once can't all pass
+the same budget check. The reported usage settles the hold; a hold that never
+gets usage is charged in full when it expires:
+
+```python
+with sx.meter.track("openai", "gpt-4o", customer="acme",
+                    reserve={"input_tokens": 2000, "max_output_tokens": 1024}) as t:
+    resp = openai.chat.completions.create(model="gpt-4o", max_tokens=1024, messages=messages)
+    t.response(resp)
+```
+
+Or do it by hand: `sx.meter.reserve(...)`, then `sx.meter.record(..., reservation_id=...)`,
+or `sx.meter.release(reservation_id)` if the call never ran. Gateway calls under a
+block budget are held automatically.
+
+## Your own model prices
+
+Self-hosted and edge models cost what your hardware costs. Price them per token,
+per GPU hour, or both:
+
+```python
+sx.gateway.set_price("llama-3.1-*", provider="other", gpu_hour_usd=1.2)
+```
+
 ## NVIDIA NeMo Relay
 
 Running agents through NVIDIA's [NeMo Relay](https://docs.nvidia.com/nemo/relay/)?

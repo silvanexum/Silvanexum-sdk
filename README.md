@@ -4,6 +4,7 @@
 [![PyPI](https://img.shields.io/pypi/v/silvanexum?label=silvanexum)](https://pypi.org/project/silvanexum/)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Silvanexum MCP server](https://mcprush.com/badge/silvanexum-mcp/card.svg)](https://mcprush.com/to/silvanexum-mcp?ref=badge)
+[![M8ven Score](https://m8ven.ai/badge/mcp/silvanexum-silvanexum-sdk-1xf38q?v=b109634e28f6d8ab1b15fcf71b56d17e)](https://m8ven.ai/mcp/silvanexum-silvanexum-sdk-1xf38q?s=readme)
 
 [Silvanexum](https://silvanexum.com) is spend control for AI agents. It tells you
 what every LLM call cost, **which customer and which agent** it was for, and it

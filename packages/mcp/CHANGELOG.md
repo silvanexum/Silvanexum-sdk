@@ -1,5 +1,12 @@
 # @silvanexum/mcp
 
+## 0.7.1
+
+### Patch Changes
+
+- a28feb4: Report the real package version in the MCP handshake and startup banner. The server now reads its version from `package.json` instead of a hard-coded `0.4.0`.
+  - @silvanexum/sdk@0.7.1
+
 ## 0.7.0
 
 ### Patch Changes

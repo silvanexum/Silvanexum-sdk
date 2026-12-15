@@ -1,4 +1,4 @@
-"""Official Python SDK for Silvanexum — the proof-ranked agent platform.
+"""Official Python SDK for Silvanexum — the spend-control plane for AI agents.
 
 All request/response models are GENERATED from the API's Zod contracts (see
 packages/codegen) and exposed under ``silvanexum.models``, so they can never
@@ -22,7 +22,7 @@ from ._errors import (
 )
 from ._meter import BudgetExceededError, usage_from_response
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 __all__ = [
     "APIConnectionError",

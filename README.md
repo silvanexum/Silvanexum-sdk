@@ -26,7 +26,7 @@ skill. All Apache-2.0.
 | [`@silvanexum/mcp`](packages/mcp) | `npx -y @silvanexum/mcp` | MCP server for Claude, Cursor, Windsurf and other MCP hosts |
 | [`silvanexum-mcp`](packages/mcp-py) | `uvx silvanexum-mcp` | The same MCP server in Python |
 | [`silvanexum-relay`](packages/relay-plugin-py) | `pip install silvanexum-relay` | NVIDIA NeMo Relay plugin: meters every LLM call, blocks over-budget calls |
-| [`silvanexum-nat`](packages/nat-plugin-py) | `pip install silvanexum-nat` | NVIDIA NeMo Agent Toolkit cost-tracking exporter |
+| [`silvanexum-nat`](packages/nat-plugin-py) | from source: `pip install ./packages/nat-plugin-py` (not on PyPI yet) | NVIDIA NeMo Agent Toolkit cost-tracking exporter |
 | [`silvanexum-vscode`](packages/vscode) | see the package README | Spend, budgets and traces in your editor |
 | [`skill/silvanexum`](skill) | copy into `~/.claude/skills` | Claude Agent Skill |
 

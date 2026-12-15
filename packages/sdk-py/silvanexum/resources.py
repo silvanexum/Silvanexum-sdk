@@ -898,7 +898,8 @@ class Bounties(_Base):
 class Budgets(_Base):
     """Agent FinOps — budgets & spend governance — ``sx.budgets``.
 
-    A budget is a spend cap over a scope (org / project / agent) for a period.
+    A budget is a spend cap over a scope (org / project / agent / agent_key /
+    customer) for a period.
     With ``enforcement="block"`` a run or mesh hop that would breach it is rejected
     server-side (HTTP 402). "Spent" is computed from real run telemetry.
     """
@@ -915,12 +916,15 @@ class Budgets(_Base):
         period_type: str,
         limit_credits: float,
         scope_id: Optional[str] = None,
+        scope_key: Optional[str] = None,
         enforcement: Optional[str] = None,
         alert_threshold_pct: Optional[int] = None,
         period_start_at: Optional[str] = None,
         period_end_at: Optional[str] = None,
     ) -> m.BudgetView:
         """Create a spend cap. ``scope_id`` is required for project/agent scopes;
+        ``scope_key`` is required for ``agent_key``/``customer`` scopes (the label
+        sent as ``x-silvanexum-agent`` / ``x-silvanexum-customer``);
         ``period_start_at``/``period_end_at`` only for ``period_type="custom"``.
         With ``enforcement="block"`` a breaching run or mesh hop is rejected (402).
         """
@@ -932,6 +936,8 @@ class Budgets(_Base):
         }
         if scope_id is not None:
             body["scopeId"] = scope_id
+        if scope_key is not None:
+            body["scopeKey"] = scope_key
         if enforcement is not None:
             body["enforcement"] = enforcement
         if alert_threshold_pct is not None:

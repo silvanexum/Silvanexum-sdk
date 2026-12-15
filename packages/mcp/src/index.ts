@@ -10,6 +10,7 @@
  * Auth: a scoped API key via SILVANEXUM_API_KEY. Grant `read`+`run` — never `pay`
  * by default. Every run_agent result links a signed, replayable trace.
  */
+import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Silvanexum, SilvanexumError } from "@silvanexum/sdk";
@@ -28,8 +29,11 @@ import {
 import { SIGNUP_URL, sample, sandboxData } from "./sandbox.js";
 import { fireActivation } from "./telemetry.js";
 
-// Keep in sync with package.json "version" (reported in the MCP handshake).
-const VERSION = "0.4.0";
+// Read from package.json so the MCP handshake always reports the published
+// version. src/index.ts and the built dist/index.js both sit one level below it.
+const VERSION: string = (
+  createRequire(import.meta.url)("../package.json") as { version: string }
+).version;
 
 function fail(message: string): never {
   process.stderr.write(`silvanexum-mcp: ${message}\n`);

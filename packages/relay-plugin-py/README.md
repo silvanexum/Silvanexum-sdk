@@ -77,10 +77,10 @@ request that goes through Relay (the same headers the Silvanexum gateway reads).
 They override the config defaults for that call, for **both** the budget check
 and the metered event, so a call is checked against the budget it's billed to.
 
-> Silvanexum's budget check (`/meter/check`) currently enforces **org-level**
-> budgets. The agent and customer are sent with every check, so per-agent and
-> per-customer caps will take effect without a plugin change once the server
-> enforces them. Metering is attributed per agent and customer today.
+> Silvanexum's budget check (`/meter/check`) enforces **org**, **agent** and
+> **customer** budgets. The agent and customer are sent with every check, so a
+> per-agent (`agent_key`) or per-customer budget blocks the call as soon as it is
+> exhausted, with no plugin change. Metering is attributed per agent and customer.
 
 ## What's blocked vs logged
 

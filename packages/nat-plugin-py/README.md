@@ -17,8 +17,12 @@ build.nvidia.com or self-hosted) and other OpenAI-compatible providers.
 
 ## Install
 
+`silvanexum-nat` is not published to PyPI yet. Install it from a clone of this
+repo:
+
 ```bash
-pip install silvanexum-nat
+git clone https://github.com/silvanexum/Silvanexum-sdk.git
+pip install ./Silvanexum-sdk/packages/nat-plugin-py
 # brings in silvanexum (the SDK) and depends on nvidia-nat-core
 ```
 

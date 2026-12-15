@@ -105,3 +105,51 @@ def test_missing_api_key_raises(monkeypatch):
     monkeypatch.delenv("SILVANEXUM_API_KEY", raising=False)
     with pytest.raises(Exception, match="Missing API key"):
         Silvanexum(base_url=BASE)
+
+
+def test_budget_create_sends_scope_key():
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json as _json
+        captured["method"] = request.method
+        captured["url"] = str(request.url)
+        captured["body"] = _json.loads(request.content)
+        return httpx.Response(201, json={"budget": {
+            "id": "b1", "orgId": "g", "name": "Acme cap", "scopeType": "customer",
+            "scopeId": None, "scopeKey": "acme", "periodType": "monthly",
+            "limitCredits": "100.000000", "enforcement": "block", "alertThresholdPct": 80,
+            "periodStartAt": None, "periodEndAt": None,
+            "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z",
+        }})
+
+    sx = make_client(handler)
+    budget = sx.budgets.create(
+        name="Acme cap", scope_type="customer", scope_key="acme",
+        period_type="monthly", limit_credits=100,
+    )
+    assert captured["method"] == "POST"
+    assert captured["url"] == f"{BASE}/budgets"
+    assert captured["body"]["scopeKey"] == "acme"
+    assert captured["body"]["scopeType"] == "customer"
+    assert "scopeId" not in captured["body"]
+    assert budget.scopeKey == "acme"
+
+
+def test_budget_create_omits_scope_key_when_unset():
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json as _json
+        captured["body"] = _json.loads(request.content)
+        return httpx.Response(201, json={"budget": {
+            "id": "b2", "orgId": "g", "name": "Org cap", "scopeType": "org",
+            "scopeId": None, "scopeKey": None, "periodType": "monthly",
+            "limitCredits": "50.000000", "enforcement": "block", "alertThresholdPct": 80,
+            "periodStartAt": None, "periodEndAt": None,
+            "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z",
+        }})
+
+    sx = make_client(handler)
+    sx.budgets.create(name="Org cap", scope_type="org", period_type="monthly", limit_credits=50)
+    assert "scopeKey" not in captured["body"]

@@ -1,5 +1,11 @@
 # @silvanexum/sdk
 
+## 0.7.2
+
+### Patch Changes
+
+- 6c31d20: `sx.budgets.list({ scopeType })` now accepts `agent_key` and `customer`, and the `budgets.create` docs explain `scopeKey` for those scopes.
+
 ## 0.7.1
 
 ## 0.7.0

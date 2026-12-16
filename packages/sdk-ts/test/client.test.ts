@@ -105,3 +105,36 @@ test("throws a clear error when no api key is provided", () => {
     if (prev !== undefined) process.env.SILVANEXUM_API_KEY = prev;
   }
 });
+
+test("budgets.create sends scopeKey for customer budgets", async () => {
+  const { fetch, calls } = mockFetch(() => ({
+    status: 200,
+    json: { budget: { id: "b1", scopeType: "customer", scopeKey: "acme" } },
+  }));
+  const sx = new Silvanexum({ apiKey: "k", baseUrl: "https://api.test", fetch });
+
+  const budget = await sx.budgets.create({
+    name: "Acme cap",
+    scopeType: "customer",
+    scopeKey: "acme",
+    periodType: "monthly",
+    limitCredits: 100,
+    enforcement: "block",
+  });
+
+  assert.equal(calls[0]!.method, "POST");
+  assert.equal(calls[0]!.url, "https://api.test/budgets");
+  const body = JSON.parse(calls[0]!.body!);
+  assert.equal(body.scopeType, "customer");
+  assert.equal(body.scopeKey, "acme");
+  assert.equal(budget.scopeKey, "acme");
+});
+
+test("budgets.list filters by customer scope", async () => {
+  const { fetch, calls } = mockFetch(() => ({ status: 200, json: { budgets: [] } }));
+  const sx = new Silvanexum({ apiKey: "k", baseUrl: "https://api.test", fetch });
+
+  await sx.budgets.list({ scopeType: "customer" });
+
+  assert.match(calls[0]!.url, /\/budgets\?scopeType=customer$/);
+});

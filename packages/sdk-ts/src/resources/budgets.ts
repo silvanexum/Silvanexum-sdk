@@ -9,7 +9,8 @@ import type {
 /**
  * Agent FinOps — budgets & spend governance. `sx.budgets.*`
  *
- * A budget is a spend cap over a scope (org / project / agent) for a period.
+ * A budget is a spend cap over a scope (org / project / agent / agent_key /
+ * customer) for a period.
  * With `enforcement: "block"` a run or mesh hop that would breach the cap is
  * rejected server-side (HTTP 402). "Spent" is computed from real run telemetry.
  */
@@ -17,7 +18,7 @@ export class BudgetsResource {
   constructor(private readonly http: HttpClient) {}
 
   /** List budgets, each with its live computed spend for the current period. */
-  async list(opts: { scopeType?: "org" | "project" | "agent" } = {}): Promise<BudgetStatusView[]> {
+  async list(opts: { scopeType?: CreateBudgetInput["scopeType"] } = {}): Promise<BudgetStatusView[]> {
     return (
       await this.http.request<{ budgets: BudgetStatusView[] }>({
         method: "GET",
@@ -27,7 +28,11 @@ export class BudgetsResource {
     ).budgets;
   }
 
-  /** Create a spend cap. `scopeId` is required for project/agent scopes. */
+  /**
+   * Create a spend cap. `scopeId` is required for project/agent scopes;
+   * `scopeKey` is required for agent_key/customer scopes (the label sent as
+   * `x-silvanexum-agent` / `x-silvanexum-customer`).
+   */
   async create(input: CreateBudgetInput): Promise<BudgetView> {
     return (
       await this.http.request<{ budget: BudgetView }>({ method: "POST", path: "/budgets", body: input })

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "silvanexum-mcp"
-version = "0.2.0"
+version = "0.2.1"
 description = "Model Context Protocol server for Silvanexum — the spend-control plane for AI agents. Discover, run, and inspect agents with signed, credit-metered runs and live org spend, from any MCP host. Run with `uvx silvanexum-mcp`."
 readme = "README.md"
 requires-python = ">=3.10"

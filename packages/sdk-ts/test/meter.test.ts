@@ -139,3 +139,69 @@ test("gateway prices: list, set and delete", async () => {
   await sx.gateway.deletePrice("p-1");
   assert.equal(calls[2]!.url, "https://api.test/gateway/prices/p-1");
 });
+
+test("usageFromResponse reads the OpenAI Responses API usage shape", () => {
+  assert.deepEqual(usageFromResponse("openai", { usage: { input_tokens: 1200, output_tokens: 350, input_tokens_details: { cached_tokens: 800 } } }), {
+    inputTokens: 1200, outputTokens: 350, cacheReadTokens: 800, cacheWriteTokens: 0,
+  });
+});
+
+async function* chunks<T>(items: T[]) {
+  for (const i of items) yield i;
+}
+
+test("track() meters a stream once it is consumed, and returns the same stream object", async () => {
+  const { fetch, calls } = mockFetch(() => ({ status: 200, json: { recorded: 1, costCredits: 0.1 } }));
+  const sx = new Silvanexum({ apiKey: "sx_test", baseUrl: "https://api.test", fetch });
+  const source = Object.assign(
+    chunks([
+      { type: "message_start", message: { usage: { input_tokens: 50, cache_read_input_tokens: 10, output_tokens: 1 } } },
+      { type: "content_block_delta", delta: { text: "hi" } },
+      { type: "message_delta", usage: { output_tokens: 42 } },
+    ]),
+    { controller: "kept" },
+  );
+  const stream = await sx.meter.track("anthropic", "claude-sonnet-5-5", { customer: "acme" }, async () => source);
+  assert.equal((stream as any).controller, "kept");
+  assert.equal(calls.length, 0, "nothing reported before the stream is read");
+  const seen: unknown[] = [];
+  for await (const c of stream) seen.push(c);
+  assert.equal(seen.length, 3);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.events[0].inputTokens, 60);
+  assert.equal(calls[0].body.events[0].outputTokens, 42);
+});
+
+test("track() meters an OpenAI Responses stream from response.completed", async () => {
+  const { fetch, calls } = mockFetch(() => ({ status: 200, json: { recorded: 1, costCredits: 0.1 } }));
+  const sx = new Silvanexum({ apiKey: "sx_test", baseUrl: "https://api.test", fetch });
+  const stream = await sx.meter.track("openai", "gpt-5", {}, async () =>
+    chunks([{ type: "response.output_text.delta" }, { type: "response.completed", response: { usage: { input_tokens: 7, output_tokens: 9 } } }]),
+  );
+  for await (const _ of stream) { /* drain */ }
+  assert.equal(calls[0].body.events[0].inputTokens, 7);
+  assert.equal(calls[0].body.events[0].outputTokens, 9);
+});
+
+test("track() fails closed by default when Silvanexum is down, and failOpen lets the call run", async () => {
+  const { fetch, calls } = mockFetch((url) => (url.endsWith("/meter/check") ? { status: 503, json: { error: "unavailable" } } : { status: 200, json: { recorded: 1, costCredits: 0 } }));
+  const sx = new Silvanexum({ apiKey: "sx_test", baseUrl: "https://api.test", fetch, maxRetries: 0 });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    let ran = false;
+    await assert.rejects(sx.meter.track("openai", "gpt-5", { check: true }, async () => { ran = true; }));
+    assert.equal(ran, false);
+    const out = await sx.meter.track("openai", "gpt-5", { check: true, failOpen: true }, async () => ({ usage: { prompt_tokens: 3, completion_tokens: 4 } }));
+    assert.equal((out as any).usage.prompt_tokens, 3);
+    assert.ok(calls.some((c) => c.url.endsWith("/meter/events")));
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test("failOpen still throws on a real budget block", async () => {
+  const { fetch } = mockFetch(() => ({ status: 402, json: { allowed: false, message: "no room" } }));
+  const sx = new Silvanexum({ apiKey: "sx_test", baseUrl: "https://api.test", fetch, maxRetries: 0 });
+  await assert.rejects(sx.meter.track("openai", "gpt-5", { check: true, failOpen: true }, async () => 1), BudgetExceededError);
+});

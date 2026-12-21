@@ -1,5 +1,5 @@
 import type { HttpClient } from "../core/http.js";
-import { SilvanexumError } from "../core/errors.js";
+import { APIConnectionError, InternalServerError, SilvanexumError } from "../core/errors.js";
 
 /** "nvidia" = NIM on NVIDIA's hosted API catalog; "nim" = a self-hosted NIM. Both are OpenAI-compatible. */
 export type MeterProvider = "openai" | "anthropic" | "google" | "nvidia" | "nim" | "other";
@@ -72,6 +72,15 @@ export function usageFromResponse(provider: Exclude<MeterProvider, "other">, res
     case "nvidia":
     case "nim": {
       const u = obj(r.usage);
+      if (!("prompt_tokens" in u) && "input_tokens" in u) {
+        // Responses API: input_tokens / output_tokens / input_tokens_details
+        return {
+          inputTokens: num(u.input_tokens),
+          outputTokens: num(u.output_tokens),
+          cacheReadTokens: num(obj(u.input_tokens_details).cached_tokens),
+          cacheWriteTokens: 0,
+        };
+      }
       return {
         inputTokens: num(u.prompt_tokens),
         outputTokens: num(u.completion_tokens),
@@ -97,6 +106,46 @@ export function usageFromResponse(provider: Exclude<MeterProvider, "other">, res
   }
 }
 
+const ZERO: MeterUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+const hasUsage = (u: MeterUsage) => u.inputTokens > 0 || u.outputTokens > 0;
+
+/**
+ * Fold one streamed chunk or event into the running usage. Handles OpenAI chat
+ * chunks (with `stream_options: { include_usage: true }`), OpenAI Responses
+ * `response.completed` events, Anthropic `message_start` / `message_delta`
+ * events and Gemini chunks.
+ */
+function foldStreamUsage(provider: Exclude<MeterProvider, "other">, chunk: unknown, acc: MeterUsage): MeterUsage {
+  const c = obj(chunk);
+  if (provider === "anthropic") {
+    if (c.type === "message_start") {
+      const u = usageFromResponse("anthropic", obj(c.message));
+      return { ...u, outputTokens: Math.max(acc.outputTokens, u.outputTokens) };
+    }
+    if (c.type === "message_delta") {
+      return { ...acc, outputTokens: Math.max(acc.outputTokens, num(obj(c.usage).output_tokens)) };
+    }
+    return acc;
+  }
+  if (provider === "google") {
+    const u = usageFromResponse("google", c);
+    return hasUsage(u) ? u : acc;
+  }
+  // OpenAI-compatible
+  if (c.type === "response.completed" || c.type === "response.incomplete") {
+    const u = usageFromResponse(provider, obj(c.response));
+    return hasUsage(u) ? u : acc;
+  }
+  if (c.usage) {
+    const u = usageFromResponse(provider, c);
+    return hasUsage(u) ? u : acc;
+  }
+  return acc;
+}
+
+const isAsyncIterable = (v: unknown): v is AsyncIterable<unknown> =>
+  !!v && typeof v === "object" && typeof (v as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === "function";
+
 export interface TrackOptions extends MeterAttribution {
   /** Run `check()` first and throw BudgetExceededError instead of making the call. */
   check?: boolean;
@@ -110,6 +159,12 @@ export interface TrackOptions extends MeterAttribution {
   throwOnReportError?: boolean;
   /** Pull usage from what `fn` returned (default: `usageFromResponse` for known providers). */
   usage?: (result: unknown) => MeterUsage;
+  /**
+   * When Silvanexum can't be reached for `check` / `reserve` (network failure,
+   * timeout or 5xx), let the call go ahead unchecked with a warning instead of
+   * throwing. Default false: fail closed, so a budget is never silently skipped.
+   */
+  failOpen?: boolean;
 }
 
 /**
@@ -165,41 +220,30 @@ export class MeterResource {
 
   /**
    * Run `fn` (your provider call), time it, read the usage off its result and
-   * report it — as `error` if `fn` throws. `fn`'s result or error passes through
+   * report it, as `error` if `fn` throws. `fn`'s result or error passes through
    * unchanged; a reporting failure is logged, not thrown (unless asked).
+   *
+   * If `fn` returns a stream (an async iterable), the same stream comes back
+   * and usage is reported once you finish iterating it. Usage is read from the
+   * stream's own events, so for OpenAI chat completions set
+   * `stream_options: { include_usage: true }`.
    */
   async track<T>(provider: MeterProvider, model: string, opts: TrackOptions, fn: () => Promise<T>): Promise<T> {
     let reservationId: string | undefined;
-    if (opts.reserve) {
-      const verdict = await this.reserve({ ...opts.reserve, agent: opts.agent, customer: opts.customer, traceId: opts.traceId, provider, model });
-      if (!verdict.allowed) {
-        throw new BudgetExceededError(verdict.message ?? "Budget exhausted.", { status: 402, code: "budget_exceeded" });
-      }
-      reservationId = verdict.reservationId ?? undefined;
-    } else if (opts.check) {
-      const verdict = await this.check({ agent: opts.agent, customer: opts.customer, model });
-      if (!verdict.allowed) {
-        throw new BudgetExceededError(verdict.message ?? "Budget exhausted.", { status: 402, code: "budget_exceeded" });
-      }
+    try {
+      reservationId = await this.preflightFor(provider, model, opts);
+    } catch (e) {
+      if (!opts.failOpen || !(e instanceof APIConnectionError || e instanceof InternalServerError)) throw e;
+      console.warn(`[silvanexum] budget check failed (${e.message}); failOpen is set, so the call goes ahead unchecked`);
     }
     const t0 = Date.now();
-    let result: T | undefined;
-    let failed = false;
-    try {
-      result = await fn();
-      return result;
-    } catch (e) {
-      failed = true;
-      throw e;
-    } finally {
-      const usage: MeterUsage = failed
-        ? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
-        : opts.usage
-          ? opts.usage(result)
-          : provider === "other"
-            ? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
-            : usageFromResponse(provider, result);
-      const report = this.record({
+    const report = async (usage: MeterUsage, failed: boolean) => {
+      if (!failed && !hasUsage(usage)) {
+        console.warn(
+          `[silvanexum] ${provider}/${model} reported with zero tokens; pass a \`usage\` function to track() if the response doesn't carry a usage block`,
+        );
+      }
+      const sent = this.record({
         provider,
         model,
         ...usage,
@@ -211,12 +255,79 @@ export class MeterResource {
         reservationId,
       });
       if (opts.throwOnReportError) {
-        await report;
+        await sent;
       } else {
-        await report.catch((err: unknown) => {
+        await sent.catch((err: unknown) => {
           console.warn(`[silvanexum] failed to report usage (${err instanceof Error ? err.message : String(err)}); the call itself was unaffected`);
         });
       }
+    };
+
+    let result: T;
+    try {
+      result = await fn();
+    } catch (e) {
+      await report(ZERO, true);
+      throw e;
     }
+
+    if (!opts.usage && provider !== "other" && isAsyncIterable(result)) {
+      return this.meterStream(provider, result, report) as T;
+    }
+    const usage = opts.usage ? opts.usage(result) : provider === "other" ? ZERO : usageFromResponse(provider, result);
+    await report(usage, false);
+    return result;
+  }
+
+  private async preflightFor(provider: MeterProvider, model: string, opts: TrackOptions): Promise<string | undefined> {
+    if (opts.reserve) {
+      const verdict = await this.reserve({ ...opts.reserve, agent: opts.agent, customer: opts.customer, traceId: opts.traceId, provider, model });
+      if (!verdict.allowed) {
+        throw new BudgetExceededError(verdict.message ?? "Budget exhausted.", { status: 402, code: "budget_exceeded" });
+      }
+      return verdict.reservationId ?? undefined;
+    }
+    if (opts.check) {
+      const verdict = await this.check({ agent: opts.agent, customer: opts.customer, model });
+      if (!verdict.allowed) {
+        throw new BudgetExceededError(verdict.message ?? "Budget exhausted.", { status: 402, code: "budget_exceeded" });
+      }
+    }
+    return undefined;
+  }
+
+  /** Hand back the same stream object, reporting usage once iteration ends. */
+  private meterStream<S extends AsyncIterable<unknown>>(
+    provider: Exclude<MeterProvider, "other">,
+    stream: S,
+    report: (usage: MeterUsage, failed: boolean) => Promise<void>,
+  ): S {
+    const inner = stream[Symbol.asyncIterator].bind(stream);
+    let done = false;
+    const metered = async function* () {
+      let usage = ZERO;
+      let failed = false;
+      try {
+        for await (const chunk of { [Symbol.asyncIterator]: inner }) {
+          usage = foldStreamUsage(provider, chunk, usage);
+          yield chunk;
+        }
+      } catch (e) {
+        failed = true;
+        throw e;
+      } finally {
+        if (!done) {
+          done = true;
+          await report(usage, failed);
+        }
+      }
+    };
+    return new Proxy(stream, {
+      get(target, prop, receiver) {
+        if (prop === Symbol.asyncIterator) return metered;
+        const v = Reflect.get(target, prop, receiver);
+        return typeof v === "function" ? v.bind(target) : v;
+      },
+    });
   }
 }

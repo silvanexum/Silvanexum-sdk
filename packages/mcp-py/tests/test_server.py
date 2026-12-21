@@ -65,3 +65,26 @@ def test_tool_signatures_match_contract():
 
     # wallet_balance takes no arguments.
     assert list(inspect.signature(server.wallet_balance).parameters) == []
+
+
+def test_activation_ping_is_opt_in(monkeypatch):
+    import threading
+
+    from silvanexum_mcp import server
+
+    started = []
+    monkeypatch.setattr(threading.Thread, "start", lambda self: started.append(self))
+    monkeypatch.delenv("SILVANEXUM_TELEMETRY", raising=False)
+    monkeypatch.delenv("DO_NOT_TRACK", raising=False)
+    server._fire_activation("sandbox")
+    assert started == []
+
+    monkeypatch.setenv("SILVANEXUM_TELEMETRY", "1")
+    monkeypatch.setenv("HOME", str(__import__("tempfile").mkdtemp()))
+    monkeypatch.setenv("USERPROFILE", __import__("os").environ["HOME"])
+    server._fire_activation("sandbox")
+    assert len(started) == 1
+
+    monkeypatch.setenv("DO_NOT_TRACK", "1")
+    server._fire_activation("sandbox")
+    assert len(started) == 1

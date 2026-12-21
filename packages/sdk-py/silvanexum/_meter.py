@@ -19,7 +19,7 @@ import time
 from collections.abc import Mapping
 from typing import Any, Dict, List, Optional
 
-from ._errors import SilvanexumError
+from ._errors import APIConnectionError, InternalServerError, SilvanexumError
 from ._http import HttpClient
 
 log = logging.getLogger("silvanexum.meter")
@@ -64,6 +64,14 @@ def usage_from_response(provider: str, response: Any) -> Dict[str, int]:
     r = _as_dict(response)
     if provider in ("openai", "nvidia", "nim"):
         u = _as_dict(r.get("usage"))
+        if "prompt_tokens" not in u and "input_tokens" in u:
+            # Responses API: input_tokens / output_tokens / input_tokens_details
+            return {
+                "inputTokens": _n(u.get("input_tokens")),
+                "outputTokens": _n(u.get("output_tokens")),
+                "cacheReadTokens": _n(_as_dict(u.get("input_tokens_details")).get("cached_tokens")),
+                "cacheWriteTokens": 0,
+            }
         details = _as_dict(u.get("prompt_tokens_details"))
         return {
             "inputTokens": _n(u.get("prompt_tokens")),
@@ -127,8 +135,9 @@ class Tracked:
 
 
 class _Track:
-    def __init__(self, meter: Meter, provider: str, model: str, *, agent, customer, trace_id, check, raise_on_error, reserve=None):
+    def __init__(self, meter: Meter, provider: str, model: str, *, agent, customer, trace_id, check, raise_on_error, reserve=None, fail_open=False):
         self._meter = meter
+        self._fail_open = fail_open
         self._reserve = reserve
         self.reservation_id: Optional[str] = None
         self._tracked = Tracked(provider, model)
@@ -138,6 +147,16 @@ class _Track:
         self._t0 = 0.0
 
     def __enter__(self) -> Tracked:
+        try:
+            self._preflight()
+        except _UNREACHABLE as e:
+            if not self._fail_open:
+                raise
+            log.warning("silvanexum: budget check failed (%s); fail_open=True, so the call goes ahead unchecked", e)
+        self._t0 = time.monotonic()
+        return self._tracked
+
+    def _preflight(self) -> None:
         if self._reserve is not None:
             verdict = self._meter.reserve(
                 agent=self._attr["agent"],
@@ -154,12 +173,17 @@ class _Track:
             verdict = self._meter.check(agent=self._attr["agent"], customer=self._attr["customer"], model=self._tracked.model)
             if not verdict.get("allowed", True):
                 raise BudgetExceededError(verdict.get("message") or "Budget exhausted.", body=verdict, status=402, code="budget_exceeded")
-        self._t0 = time.monotonic()
-        return self._tracked
 
     def __exit__(self, exc_type, exc, tb) -> bool:
         latency_ms = int((time.monotonic() - self._t0) * 1000)
         usage = self._tracked.usage or {"inputTokens": 0, "outputTokens": 0, "cacheReadTokens": 0, "cacheWriteTokens": 0}
+        if not exc_type and not (usage["inputTokens"] or usage["outputTokens"]):
+            log.warning(
+                "silvanexum: %s/%s reported with zero tokens; pass the response with t.response() "
+                "or, for a stream, call t.set_usage() once it finishes",
+                self._tracked.provider,
+                self._tracked.model,
+            )
         event = {
             "provider": self._tracked.provider,
             "model": self._tracked.model,
@@ -181,6 +205,10 @@ class _Track:
 
 class BudgetExceededError(SilvanexumError):
     """A block-mode budget would be breached by this call (raised by ``track(check=True)``)."""
+
+
+# Silvanexum itself could not answer: network failure, timeout or 5xx.
+_UNREACHABLE = (APIConnectionError, InternalServerError)
 
 
 class Meter:
@@ -330,6 +358,7 @@ class Meter:
         check: bool = False,
         raise_on_error: bool = False,
         reserve: Optional[Dict[str, Any]] = None,
+        fail_open: bool = False,
     ) -> _Track:
         """Context manager that times a call and reports its usage on exit.
 
@@ -341,7 +370,10 @@ class Meter:
         call's worst case first, so parallel calls can't overshoot a block budget;
         the reported usage settles the hold. Raises :class:`BudgetExceededError`
         when it doesn't fit.
+        ``fail_open=True`` lets the call go ahead (unchecked, with a warning) when
+        Silvanexum can't be reached for the check or reserve. The default is to
+        fail closed and raise, so a budget is never silently skipped.
         """
         if provider not in PROVIDERS:
             raise ValueError(f"provider must be one of {PROVIDERS}")
-        return _Track(self, provider, model, agent=agent, customer=customer, trace_id=trace_id, check=check, raise_on_error=raise_on_error, reserve=reserve)
+        return _Track(self, provider, model, agent=agent, customer=customer, trace_id=trace_id, check=check, raise_on_error=raise_on_error, reserve=reserve, fail_open=fail_open)

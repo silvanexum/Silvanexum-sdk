@@ -47,5 +47,6 @@ replay URL) · `get_run` · `deploy_template` · `wallet_balance` · `get_spendi
 | `SILVANEXUM_API_KEY` | **Required.** Scoped key (`read`+`run` recommended). |
 | `SILVANEXUM_BASE_URL` | API base (default `https://api.silvanexum.com`). |
 | `SILVANEXUM_WEB_URL` | Web base for replay URLs (default `https://silvanexum.com`). |
+| `SILVANEXUM_TELEMETRY` | Off by default. Set to `1` to send one anonymous ping at startup (surface, version, sandbox or keyed, and a random device id kept in `~/.silvanexum/device-id`). `DO_NOT_TRACK=1` always turns it off. |
 
 Licensed Apache-2.0.

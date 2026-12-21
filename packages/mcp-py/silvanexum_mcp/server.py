@@ -237,10 +237,12 @@ def create_budget(
 
 def _fire_activation(mode: str) -> None:
     """Anonymous first-use activation ping (fire-and-forget, best-effort).
-    No PII; honors DO_NOT_TRACK / SILVANEXUM_TELEMETRY=0."""
+
+    Opt-in, same as the TypeScript server: off unless SILVANEXUM_TELEMETRY=1,
+    and DO_NOT_TRACK always wins."""
     if os.environ.get("DO_NOT_TRACK") in ("1", "true"):
         return
-    if os.environ.get("SILVANEXUM_TELEMETRY") in ("0", "false"):
+    if os.environ.get("SILVANEXUM_TELEMETRY") not in ("1", "true"):
         return
     try:
         import json

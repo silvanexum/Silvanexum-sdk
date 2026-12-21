@@ -172,3 +172,53 @@ def test_gateway_prices():
     assert len(sx.gateway.prices()["prices"]) == 1
     assert sx.gateway.delete_price("p-1") is None
     assert seen[2][:2] == ("DELETE", "/gateway/prices/p-1")
+
+
+def test_usage_from_response_reads_openai_responses_api():
+    resp = {"usage": {"input_tokens": 1200, "output_tokens": 350, "input_tokens_details": {"cached_tokens": 800}}}
+    assert usage_from_response("openai", resp) == {
+        "inputTokens": 1200, "outputTokens": 350, "cacheReadTokens": 800, "cacheWriteTokens": 0,
+    }
+
+
+def test_track_warns_when_a_successful_call_has_no_usage(caplog):
+    sx = make_client(lambda req: httpx.Response(200, json={"recorded": 1, "costCredits": 0}))
+    with caplog.at_level("WARNING", logger="silvanexum.meter"):
+        with sx.meter.track("openai", "gpt-5", customer="acme") as t:
+            t.response({"id": "x"})
+    assert "zero tokens" in caplog.text
+
+
+def test_track_fails_closed_by_default_when_silvanexum_is_down():
+    def handler(req):
+        raise httpx.ConnectError("down")
+
+    sx = make_client(handler)
+    ran = False
+    with pytest.raises(Exception):
+        with sx.meter.track("openai", "gpt-5", check=True):
+            ran = True
+    assert ran is False
+
+
+def test_track_fail_open_runs_the_call_when_silvanexum_is_down(caplog):
+    def handler(req):
+        if req.url.path.endswith("/meter/check"):
+            return httpx.Response(503, json={"error": "unavailable"})
+        return httpx.Response(200, json={"recorded": 1, "costCredits": 0})
+
+    sx = make_client(handler)
+    ran = False
+    with caplog.at_level("WARNING", logger="silvanexum.meter"):
+        with sx.meter.track("openai", "gpt-5", reserve={"projected_credits": 1}, fail_open=True) as t:
+            ran = True
+            t.response({"usage": {"prompt_tokens": 10, "completion_tokens": 2}})
+    assert ran is True
+    assert "fail_open" in caplog.text
+
+
+def test_fail_open_still_raises_on_a_real_budget_block():
+    sx = make_client(lambda req: httpx.Response(402, json={"allowed": False, "message": "no room"}))
+    with pytest.raises(BudgetExceededError):
+        with sx.meter.track("openai", "gpt-5", check=True, fail_open=True):
+            pass

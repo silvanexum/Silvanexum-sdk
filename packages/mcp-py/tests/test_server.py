@@ -7,6 +7,11 @@ side-effect free.
 """
 import asyncio
 
+import httpx
+import pytest
+from mcp.server.fastmcp.exceptions import ToolError
+
+from silvanexum import Silvanexum
 from silvanexum_mcp import server
 
 EXPECTED_TOOLS = {
@@ -88,3 +93,38 @@ def test_activation_ping_is_opt_in(monkeypatch):
     monkeypatch.setenv("DO_NOT_TRACK", "1")
     server._fire_activation("sandbox")
     assert len(started) == 1
+
+
+ID_TOOLS = [
+    ("get_agent", "agentId", {}),
+    ("get_reputation", "agentId", {}),
+    ("run_agent", "agentId", {"prompt": "hi"}),
+    ("get_run", "runId", {}),
+    ("deploy_template", "templateId", {}),
+]
+
+
+@pytest.mark.parametrize("bad", ["../budgets/abc", "x#y", "x?y", "a/b", "a..b", "", "a" * 129, "abc\n"])
+@pytest.mark.parametrize("tool,param,extra", ID_TOOLS, ids=[t[0] for t in ID_TOOLS])
+def test_unsafe_ids_never_leave_the_server(monkeypatch, tool, param, extra, bad):
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return httpx.Response(200, json={})
+
+    client = Silvanexum(
+        api_key="sx_test",
+        base_url="https://api.test",
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setattr(server, "SANDBOX", False)
+    monkeypatch.setattr(server, "_client", client)
+    with pytest.raises(ToolError, match=param):
+        asyncio.run(server.mcp.call_tool(tool, {param: bad, **extra}))
+    assert sent == []
+
+
+def test_ordinary_id_is_accepted(monkeypatch):
+    monkeypatch.setattr(server, "SANDBOX", True)
+    asyncio.run(server.mcp.call_tool("get_agent", {"agentId": "agt_demo.v1-2"}))

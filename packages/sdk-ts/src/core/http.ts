@@ -112,6 +112,7 @@ export class HttpClient {
       path.includes("..") ||
       path.includes("\\") ||
       path.includes("#") ||
+      path.includes("?") ||
       /%2e|%2f|%5c/i.test(path)
     ) {
       throw new SilvanexumError(`Invalid request path: ${path}`);

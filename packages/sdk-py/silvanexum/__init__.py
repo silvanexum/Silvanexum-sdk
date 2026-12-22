@@ -22,7 +22,7 @@ from ._errors import (
 )
 from ._meter import BudgetExceededError, usage_from_response
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 
 __all__ = [
     "APIConnectionError",

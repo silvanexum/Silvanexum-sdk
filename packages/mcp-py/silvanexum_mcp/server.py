@@ -15,9 +15,10 @@ from __future__ import annotations
 import os
 import sys
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
 from mcp.server.fastmcp import FastMCP
+from pydantic import AfterValidator, Field
 
 from silvanexum import Silvanexum
 
@@ -28,6 +29,22 @@ try:
     mcp._mcp_server.version = _pkg_version("silvanexum-mcp")
 except PackageNotFoundError:  # running from a source tree
     mcp._mcp_server.version = "0.0.0-dev"
+
+
+
+def _no_parent_segment(value: str) -> str:
+    if ".." in value:
+        raise ValueError("must not contain '..'")
+    return value
+
+
+# Ids come from the model, so prompt injection can choose them. Same rule as
+# `idString` in the TypeScript server.
+Id = Annotated[
+    str,
+    Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.-]+$"),
+    AfterValidator(_no_parent_segment),
+]
 
 _client: Optional[Silvanexum] = None
 _WEB = os.environ.get("SILVANEXUM_WEB_URL", "https://silvanexum.com")
@@ -99,7 +116,7 @@ def search_agents(
 
 
 @mcp.tool()
-def get_agent(agentId: str) -> dict[str, Any]:
+def get_agent(agentId: Id) -> dict[str, Any]:
     """Fetch an agent's configuration and earned reputation by id."""
     if SANDBOX:
         return _mark({"id": agentId, "name": "Contract Review Analyst", "description": "Extracts obligations, dates, and risk flags from commercial contracts.", "visibility": "public", "reputation": {"trustScore": 0.89, "successRate": 0.94, "totalRuns": 1284, "confidence": "high"}})
@@ -107,7 +124,7 @@ def get_agent(agentId: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def get_reputation(agentId: str) -> dict[str, Any]:
+def get_reputation(agentId: Id) -> dict[str, Any]:
     """Get an agent's earned reputation — volume-aware trust score, success
     rate, and confidence, derived from signed runs."""
     if SANDBOX:
@@ -120,7 +137,7 @@ def get_reputation(agentId: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def run_agent(agentId: str, prompt: str) -> dict[str, Any]:
+def run_agent(agentId: Id, prompt: str) -> dict[str, Any]:
     """Run an agent on a prompt. The run is captured, secret-scrubbed, and
     cryptographically signed. Returns the answer plus a replayable, signed trace
     URL. Requires the `run` scope."""
@@ -139,7 +156,7 @@ def run_agent(agentId: str, prompt: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def get_run(runId: str) -> dict[str, Any]:
+def get_run(runId: Id) -> dict[str, Any]:
     """Fetch a run's full signed trace (the step-by-step model/tool/agent
     timeline) by id."""
     if SANDBOX:
@@ -157,7 +174,7 @@ def get_run(runId: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def deploy_template(templateId: str, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+def deploy_template(templateId: Id, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """Deploy a 1-click vertical agent template into a ready, signed agent (M11).
     Note: template endpoints may be 'planned' / not yet live on a deployment."""
     if SANDBOX:

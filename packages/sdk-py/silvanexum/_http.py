@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import time
 from typing import Any, Mapping, Optional
+from urllib.parse import quote
 
 import httpx
 
@@ -21,7 +23,28 @@ _RETRYABLE = {408, 409, 429, 500, 502, 503, 504}
 # HTTP-idempotent methods; a bare POST/PATCH is retried only when it carries an
 # idempotency-key (else a transient failure could duplicate a run/hop/charge).
 _IDEMPOTENT_METHODS = {"GET", "HEAD", "DELETE", "PUT"}
-_VERSION = "0.5.0"
+_VERSION = "0.5.1"
+_UNSAFE_ID = re.compile(r"\.\.|[/\\?#%\x00-\x1f\x7f]")
+_UNSAFE_PATH = re.compile(r"\.\.|[\\?#]|%2e|%2f|%5c", re.IGNORECASE)
+
+
+def path_id(value: object) -> str:
+    """Encode an id as one URL path segment, refusing any that could change the endpoint.
+
+    Ids can come from a model (the MCP server passes them through), and httpx
+    resolves ``..`` and drops everything after ``#``. Without this check an id like
+    ``../budgets/x`` sends the caller's key to a different endpoint.
+    """
+    text = str(value)
+    if text in ("", ".") or _UNSAFE_ID.search(text):
+        raise SilvanexumError(f"Invalid id: {text!r}")
+    return quote(text, safe="")
+
+
+def _assert_safe_path(path: str) -> None:
+    """Backstop for ``path_id``, matching ``assertSafePath`` in the TypeScript SDK."""
+    if not path.startswith("/") or _UNSAFE_PATH.search(path):
+        raise SilvanexumError(f"Invalid request path: {path!r}")
 
 
 class HttpClient:
@@ -68,6 +91,7 @@ class HttpClient:
         idempotency_key: Optional[str] = None,
         headers: Optional[Mapping[str, str]] = None,
     ) -> Any:
+        _assert_safe_path(path)
         url = f"{self.base_url}{path}"
         hdrs = {
             "Authorization": f"Bearer {self._api_key}",

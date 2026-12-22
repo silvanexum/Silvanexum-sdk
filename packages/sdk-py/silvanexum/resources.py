@@ -11,7 +11,7 @@ from typing import Any, List, Optional
 from pydantic import TypeAdapter
 
 from . import _generated as m
-from ._http import HttpClient
+from ._http import HttpClient, path_id
 
 # Reusable list adapters (validate JSON arrays → typed lists).
 _AgentList = TypeAdapter(List[m.AgentView])
@@ -68,20 +68,20 @@ class _Versions(_Base):
     """Signed, content-addressed agent versions (M01)."""
 
     def list(self, agent_id: str) -> List[m.AgentVersionView]:
-        data = self._http.request("GET", f"/agents/{agent_id}/versions")
+        data = self._http.request("GET", f"/agents/{path_id(agent_id)}/versions")
         return _VersionList.validate_python(data["versions"])
 
     def publish(self, agent_id: str, *, semver: str, changelog: str = "") -> m.AgentVersionView:
         data = self._http.request(
-            "POST", f"/agents/{agent_id}/versions", json={"semver": semver, "changelog": changelog}
+            "POST", f"/agents/{path_id(agent_id)}/versions", json={"semver": semver, "changelog": changelog}
         )
         return m.AgentVersionView.model_validate(data["version"])
 
     def promote(self, agent_id: str, semver: str) -> dict:
-        return self._http.request("POST", f"/agents/{agent_id}/versions/{semver}/promote")
+        return self._http.request("POST", f"/agents/{path_id(agent_id)}/versions/{path_id(semver)}/promote")
 
     def verify(self, agent_id: str, semver: str) -> dict:
-        return self._http.request("GET", f"/agents/{agent_id}/versions/{semver}/verify")
+        return self._http.request("GET", f"/agents/{path_id(agent_id)}/versions/{path_id(semver)}/verify")
 
 
 class Agents(_Base):
@@ -100,7 +100,7 @@ class Agents(_Base):
         return _AgentList.validate_python(data["agents"])
 
     def get(self, agent_id: str) -> m.AgentView:
-        data = self._http.request("GET", f"/agents/{agent_id}")
+        data = self._http.request("GET", f"/agents/{path_id(agent_id)}")
         return m.AgentView.model_validate(data["agent"])
 
     def create(self, **input: Any) -> m.AgentView:
@@ -108,25 +108,25 @@ class Agents(_Base):
         return m.AgentView.model_validate(data["agent"])
 
     def update(self, agent_id: str, **input: Any) -> m.AgentView:
-        data = self._http.request("PATCH", f"/agents/{agent_id}", json=input)
+        data = self._http.request("PATCH", f"/agents/{path_id(agent_id)}", json=input)
         return m.AgentView.model_validate(data["agent"])
 
     def delete(self, agent_id: str) -> None:
-        self._http.request("DELETE", f"/agents/{agent_id}")
+        self._http.request("DELETE", f"/agents/{path_id(agent_id)}")
 
     def publish(self, agent_id: str) -> m.AgentView:
-        data = self._http.request("POST", f"/agents/{agent_id}/publish")
+        data = self._http.request("POST", f"/agents/{path_id(agent_id)}/publish")
         return m.AgentView.model_validate(data["agent"])
 
     def fork(self, agent_id: str) -> m.AgentView:
-        data = self._http.request("POST", f"/agents/{agent_id}/fork")
+        data = self._http.request("POST", f"/agents/{path_id(agent_id)}/fork")
         return m.AgentView.model_validate(data["agent"])
 
     def rate(self, agent_id: str, rating: int) -> dict:
-        return self._http.request("POST", f"/agents/{agent_id}/rate", json={"rating": rating})
+        return self._http.request("POST", f"/agents/{path_id(agent_id)}/rate", json={"rating": rating})
 
     def lineage(self, agent_id: str) -> m.AgentLineage:
-        data = self._http.request("GET", f"/agents/{agent_id}/lineage")
+        data = self._http.request("GET", f"/agents/{path_id(agent_id)}/lineage")
         return m.AgentLineage.model_validate(data)
 
 
@@ -155,17 +155,17 @@ class Runs(_Base):
         return _RecentList.validate_python(data["executions"])
 
     def get(self, execution_id: str) -> m.ExecutionView:
-        data = self._http.request("GET", f"/executions/{execution_id}")
+        data = self._http.request("GET", f"/executions/{path_id(execution_id)}")
         return m.ExecutionView.model_validate(data["execution"])
 
     def set_visibility(self, execution_id: str, visibility: str) -> m.ExecutionView:
         data = self._http.request(
-            "POST", f"/executions/{execution_id}/visibility", json={"visibility": visibility}
+            "POST", f"/executions/{path_id(execution_id)}/visibility", json={"visibility": visibility}
         )
         return m.ExecutionView.model_validate(data["execution"])
 
     def get_public(self, execution_id: str) -> m.PublicRunResponse:
-        data = self._http.request("GET", f"/executions/public/{execution_id}")
+        data = self._http.request("GET", f"/executions/public/{path_id(execution_id)}")
         return m.PublicRunResponse.model_validate(data)
 
     @staticmethod
@@ -187,7 +187,7 @@ class Templates(_Base):
         return _TemplateList.validate_python(data["templates"])
 
     def get(self, template_id: str) -> m.TemplateDetail:
-        data = self._http.request("GET", f"/templates/{template_id}")
+        data = self._http.request("GET", f"/templates/{path_id(template_id)}")
         return m.TemplateDetail.model_validate(data["template"])
 
     def deploy(self, template_id: str, *, params: dict, name: Optional[str] = None, project_id: Optional[str] = None, idempotency_key: Optional[str] = None) -> m.AgentView:
@@ -197,7 +197,7 @@ class Templates(_Base):
         if project_id is not None:
             body["projectId"] = project_id
         data = self._http.request(
-            "POST", f"/templates/{template_id}/deploy", json=body, idempotency_key=idempotency_key
+            "POST", f"/templates/{path_id(template_id)}/deploy", json=body, idempotency_key=idempotency_key
         )
         return m.AgentView.model_validate(data["agent"])
 
@@ -224,16 +224,16 @@ class Connectors(_Base):
         return m.ConnectorView.model_validate(data["connector"])
 
     def session(self, connector_id: str) -> dict:
-        return self._http.request("POST", f"/connectors/{connector_id}/session")
+        return self._http.request("POST", f"/connectors/{path_id(connector_id)}/session")
 
     def confirm(self, connector_id: str, connection_id: str) -> m.ConnectorView:
         data = self._http.request(
-            "POST", f"/connectors/{connector_id}/confirm", json={"connectionId": connection_id}
+            "POST", f"/connectors/{path_id(connector_id)}/confirm", json={"connectionId": connection_id}
         )
         return m.ConnectorView.model_validate(data["connector"])
 
     def delete(self, connector_id: str) -> None:
-        self._http.request("DELETE", f"/connectors/{connector_id}")
+        self._http.request("DELETE", f"/connectors/{path_id(connector_id)}")
 
 
 class Marketplace(_Base):
@@ -246,15 +246,15 @@ class Marketplace(_Base):
         return _ListingList.validate_python(data["results"])
 
     def get_listing(self, listing_id: str) -> m.ListingCard:
-        data = self._http.request("GET", f"/listings/{listing_id}")
+        data = self._http.request("GET", f"/listings/{path_id(listing_id)}")
         return m.ListingCard.model_validate(data["listing"])
 
     def try_listing(self, listing_id: str, input: str) -> dict:
-        return self._http.request("POST", f"/listings/{listing_id}/try", json={"input": input})
+        return self._http.request("POST", f"/listings/{path_id(listing_id)}/try", json={"input": input})
 
     def purchase(self, listing_id: str, idempotency_key: str) -> m.PurchaseResult:
         data = self._http.request(
-            "POST", f"/listings/{listing_id}/purchase", json={}, idempotency_key=idempotency_key
+            "POST", f"/listings/{path_id(listing_id)}/purchase", json={}, idempotency_key=idempotency_key
         )
         return m.PurchaseResult.model_validate(data)
 
@@ -304,7 +304,7 @@ class Suites(_Base):
         return _SuiteList.validate_python(self._http.request("GET", "/suites")["suites"])
 
     def get(self, suite_id: str) -> m.SuiteDetail:
-        return m.SuiteDetail.model_validate(self._http.request("GET", f"/suites/{suite_id}")["suite"])
+        return m.SuiteDetail.model_validate(self._http.request("GET", f"/suites/{path_id(suite_id)}")["suite"])
 
     def create(self, *, agent_id: str, name: str, description: Optional[str] = None, similarity_threshold: Optional[int] = None) -> m.SuiteView:
         body: dict[str, Any] = {"agentId": agent_id, "name": name}
@@ -320,17 +320,17 @@ class Suites(_Base):
             body["fromExecutionId"] = from_execution_id
         if prompt is not None:
             body["prompt"] = prompt
-        data = self._http.request("POST", f"/suites/{suite_id}/cases", json=body)
+        data = self._http.request("POST", f"/suites/{path_id(suite_id)}/cases", json=body)
         return m.SuiteCaseView.model_validate(data["case"])
 
     def delete_case(self, suite_id: str, case_id: str) -> None:
-        self._http.request("DELETE", f"/suites/{suite_id}/cases/{case_id}")
+        self._http.request("DELETE", f"/suites/{path_id(suite_id)}/cases/{path_id(case_id)}")
 
     def run(self, suite_id: str) -> m.SuiteRunView:
-        return m.SuiteRunView.model_validate(self._http.request("POST", f"/suites/{suite_id}/run")["run"])
+        return m.SuiteRunView.model_validate(self._http.request("POST", f"/suites/{path_id(suite_id)}/run")["run"])
 
     def delete(self, suite_id: str) -> None:
-        self._http.request("DELETE", f"/suites/{suite_id}")
+        self._http.request("DELETE", f"/suites/{path_id(suite_id)}")
 
 
 class Keys(_Base):
@@ -347,7 +347,7 @@ class Keys(_Base):
         return self._http.request("POST", "/keys", json={"provider": provider, "apiKey": api_key, "label": label})
 
     def delete(self, key_id: str) -> None:
-        self._http.request("DELETE", f"/keys/{key_id}")
+        self._http.request("DELETE", f"/keys/{path_id(key_id)}")
 
 
 class Models(_Base):
@@ -357,7 +357,7 @@ class Models(_Base):
         return _ModelList.validate_python(self._http.request("GET", "/models")["models"])
 
     def live(self, provider: str) -> m.LiveModelsResponse:
-        return m.LiveModelsResponse.model_validate(self._http.request("GET", f"/models/{provider}/live"))
+        return m.LiveModelsResponse.model_validate(self._http.request("GET", f"/models/{path_id(provider)}/live"))
 
 
 class Team(_Base):
@@ -370,10 +370,10 @@ class Team(_Base):
         return self._http.request("POST", "/team/members/invite", json={"email": email, "role": role})
 
     def update_member_role(self, user_id: str, role: str) -> dict:
-        return self._http.request("PATCH", f"/team/members/{user_id}", json={"role": role})
+        return self._http.request("PATCH", f"/team/members/{path_id(user_id)}", json={"role": role})
 
     def remove_member(self, user_id: str) -> None:
-        self._http.request("DELETE", f"/team/members/{user_id}")
+        self._http.request("DELETE", f"/team/members/{path_id(user_id)}")
 
     def list_projects(self) -> List[m.ProjectView]:
         return _ProjectList.validate_python(self._http.request("GET", "/team/projects")["projects"])
@@ -383,7 +383,7 @@ class Team(_Base):
         return m.ProjectView.model_validate(data["project"])
 
     def delete_project(self, project_id: str) -> None:
-        self._http.request("DELETE", f"/team/projects/{project_id}")
+        self._http.request("DELETE", f"/team/projects/{path_id(project_id)}")
 
 
 class Overview(_Base):
@@ -446,20 +446,20 @@ class Security(_Base):
         return m.GuardrailPolicyView.model_validate(data["policy"])
 
     def get_policy(self, policy_id: str) -> m.GuardrailPolicyView:
-        data = self._http.request("GET", f"/guardrails/policies/{policy_id}")
+        data = self._http.request("GET", f"/guardrails/policies/{path_id(policy_id)}")
         return m.GuardrailPolicyView.model_validate(data["policy"])
 
     def attach_guardrail(self, agent_id: str, policy_id: str) -> m.GuardrailAttachmentView:
-        data = self._http.request("POST", f"/agents/{agent_id}/guardrail", json={"policyId": policy_id})
+        data = self._http.request("POST", f"/agents/{path_id(agent_id)}/guardrail", json={"policyId": policy_id})
         return m.GuardrailAttachmentView.model_validate(data["attachment"])
 
     def get_guardrail(self, agent_id: str) -> Optional[m.GuardrailAttachmentView]:
-        data = self._http.request("GET", f"/agents/{agent_id}/guardrail")
+        data = self._http.request("GET", f"/agents/{path_id(agent_id)}/guardrail")
         attachment = data.get("attachment")
         return m.GuardrailAttachmentView.model_validate(attachment) if attachment else None
 
     def enforce(self, agent_id: str, **input: Any) -> m.EnforceResult:
-        data = self._http.request("POST", f"/agents/{agent_id}/guardrail/enforce", json=input)
+        data = self._http.request("POST", f"/agents/{path_id(agent_id)}/guardrail/enforce", json=input)
         return m.EnforceResult.model_validate(data)
 
     def list_scans(self, run_id: str) -> List[m.ScanResultView]:
@@ -485,21 +485,21 @@ class Proving(_Base):
         return m.BenchmarkView.model_validate(data["benchmark"])
 
     def get_benchmark(self, benchmark_id: str) -> m.BenchmarkDetail:
-        data = self._http.request("GET", f"/benchmarks/{benchmark_id}")
+        data = self._http.request("GET", f"/benchmarks/{path_id(benchmark_id)}")
         return m.BenchmarkDetail.model_validate(data["benchmark"])
 
     def submit(self, benchmark_id: str, *, agent_id: str, agent_version: str) -> m.BenchmarkRunView:
         data = self._http.request(
-            "POST", f"/benchmarks/{benchmark_id}/submit", json={"agentId": agent_id, "agentVersion": agent_version}
+            "POST", f"/benchmarks/{path_id(benchmark_id)}/submit", json={"agentId": agent_id, "agentVersion": agent_version}
         )
         return m.BenchmarkRunView.model_validate(data["run"])
 
     def get_run(self, run_id: str) -> m.BenchmarkRunView:
-        data = self._http.request("GET", f"/benchmark-runs/{run_id}")
+        data = self._http.request("GET", f"/benchmark-runs/{path_id(run_id)}")
         return m.BenchmarkRunView.model_validate(data["run"])
 
     def leaderboard(self, category: str, *, limit: int = 50) -> List[m.LeaderboardEntryView]:
-        data = self._http.request("GET", f"/leaderboards/{category}", params={"limit": limit})
+        data = self._http.request("GET", f"/leaderboards/{path_id(category)}", params={"limit": limit})
         return _LeaderboardList.validate_python(data["entries"])
 
 
@@ -545,7 +545,7 @@ class Fleet(_Base):
         return _DriftList.validate_python(data["flags"])
 
     def otel(self, execution_id: str) -> m.OtelTraceExport:
-        return m.OtelTraceExport.model_validate(self._http.request("GET", f"/executions/{execution_id}/otel"))
+        return m.OtelTraceExport.model_validate(self._http.request("GET", f"/executions/{path_id(execution_id)}/otel"))
 
     def list_alerts(self) -> List[m.AlertRuleView]:
         data = self._http.request("GET", "/alerts")
@@ -556,14 +556,14 @@ class Fleet(_Base):
         return m.AlertRuleView.model_validate(data["alert"])
 
     def update_alert(self, alert_id: str, **input: Any) -> m.AlertRuleView:
-        data = self._http.request("PATCH", f"/alerts/{alert_id}", json=input)
+        data = self._http.request("PATCH", f"/alerts/{path_id(alert_id)}", json=input)
         return m.AlertRuleView.model_validate(data["alert"])
 
     def delete_alert(self, alert_id: str) -> None:
-        self._http.request("DELETE", f"/alerts/{alert_id}")
+        self._http.request("DELETE", f"/alerts/{path_id(alert_id)}")
 
     def alert_events(self, alert_id: str) -> List[m.AlertEventView]:
-        data = self._http.request("GET", f"/alerts/{alert_id}/events")
+        data = self._http.request("GET", f"/alerts/{path_id(alert_id)}/events")
         return _AlertEventList.validate_python(data["events"])
 
 
@@ -571,22 +571,22 @@ class Routing(_Base):
     """Per-agent model routing policies, previews & decision log (M15) — ``sx.routing``."""
 
     def upsert_policy(self, agent_id: str, **input: Any) -> m.RoutingPolicyView:
-        data = self._http.request("POST", f"/agents/{agent_id}/routing-policy", json=input)
+        data = self._http.request("POST", f"/agents/{path_id(agent_id)}/routing-policy", json=input)
         return m.RoutingPolicyView.model_validate(data["policy"])
 
     def get_policy(self, agent_id: str) -> Optional[m.RoutingPolicyView]:
-        data = self._http.request("GET", f"/agents/{agent_id}/routing-policy")
+        data = self._http.request("GET", f"/agents/{path_id(agent_id)}/routing-policy")
         policy = data.get("policy")
         return m.RoutingPolicyView.model_validate(policy) if policy else None
 
     def delete_policy(self, agent_id: str) -> None:
-        self._http.request("DELETE", f"/agents/{agent_id}/routing-policy")
+        self._http.request("DELETE", f"/agents/{path_id(agent_id)}/routing-policy")
 
     def preview(self, agent_id: str, *, objective: Optional[str] = None) -> m.RoutingPreview:
         body: dict[str, Any] = {}
         if objective is not None:
             body["objective"] = objective
-        return m.RoutingPreview.model_validate(self._http.request("POST", f"/agents/{agent_id}/routing/preview", json=body))
+        return m.RoutingPreview.model_validate(self._http.request("POST", f"/agents/{path_id(agent_id)}/routing/preview", json=body))
 
     def decisions(
         self,
@@ -604,7 +604,7 @@ class Routing(_Base):
         }
 
     def get_decision(self, decision_id: str) -> m.RoutingDecisionView:
-        data = self._http.request("GET", f"/routing/decisions/{decision_id}")
+        data = self._http.request("GET", f"/routing/decisions/{path_id(decision_id)}")
         return m.RoutingDecisionView.model_validate(data["decision"])
 
 
@@ -612,46 +612,46 @@ class Studio(_Base):
     """Multiplayer agent studio — branches, run-diffs & pull requests (M07) — ``sx.studio``."""
 
     def list_branches(self, agent_id: str) -> List[m.BranchView]:
-        data = self._http.request("GET", f"/agents/{agent_id}/branches")
+        data = self._http.request("GET", f"/agents/{path_id(agent_id)}/branches")
         return _BranchList.validate_python(data["branches"])
 
     def create_branch(self, agent_id: str, **input: Any) -> m.BranchView:
-        data = self._http.request("POST", f"/agents/{agent_id}/branches", json=input)
+        data = self._http.request("POST", f"/agents/{path_id(agent_id)}/branches", json=input)
         return m.BranchView.model_validate(data["branch"])
 
     def get_branch(self, branch_id: str) -> m.BranchDetail:
-        data = self._http.request("GET", f"/branches/{branch_id}")
+        data = self._http.request("GET", f"/branches/{path_id(branch_id)}")
         return m.BranchDetail.model_validate(data["branch"])
 
     def update_branch(self, branch_id: str, **input: Any) -> m.BranchView:
-        data = self._http.request("PATCH", f"/branches/{branch_id}", json=input)
+        data = self._http.request("PATCH", f"/branches/{path_id(branch_id)}", json=input)
         return m.BranchView.model_validate(data["branch"])
 
     def rerun_branch(self, branch_id: str, *, input: Optional[str] = None) -> m.ExecutionView:
         body: dict[str, Any] = {}
         if input is not None:
             body["input"] = input
-        data = self._http.request("POST", f"/branches/{branch_id}/rerun", json=body)
+        data = self._http.request("POST", f"/branches/{path_id(branch_id)}/rerun", json=body)
         return m.ExecutionView.model_validate(data["execution"])
 
     def open_pr(self, branch_id: str, **input: Any) -> m.PrView:
-        data = self._http.request("POST", f"/branches/{branch_id}/pr", json=input)
+        data = self._http.request("POST", f"/branches/{path_id(branch_id)}/pr", json=input)
         return m.PrView.model_validate(data["pull"])
 
     def get_pr(self, pr_id: str) -> m.PrDetail:
-        data = self._http.request("GET", f"/pulls/{pr_id}")
+        data = self._http.request("GET", f"/pulls/{path_id(pr_id)}")
         return m.PrDetail.model_validate(data["pull"])
 
     def review_pr(self, pr_id: str, **input: Any) -> m.PrReviewView:
-        data = self._http.request("POST", f"/pulls/{pr_id}/reviews", json=input)
+        data = self._http.request("POST", f"/pulls/{path_id(pr_id)}/reviews", json=input)
         return m.PrReviewView.model_validate(data["review"])
 
     def comment_pr(self, pr_id: str, **input: Any) -> m.CommentView:
-        data = self._http.request("POST", f"/pulls/{pr_id}/comments", json=input)
+        data = self._http.request("POST", f"/pulls/{path_id(pr_id)}/comments", json=input)
         return m.CommentView.model_validate(data["comment"])
 
     def merge_pr(self, pr_id: str) -> m.PrView:
-        data = self._http.request("POST", f"/pulls/{pr_id}/merge")
+        data = self._http.request("POST", f"/pulls/{path_id(pr_id)}/merge")
         return m.PrView.model_validate(data["pull"])
 
     def create_run_diff(self, *, run_a_id: str, run_b_id: str, persist: bool = True) -> m.RunDiffView:
@@ -661,12 +661,12 @@ class Studio(_Base):
         return m.RunDiffView.model_validate(data["runDiff"])
 
     def get_run_diff(self, run_diff_id: str) -> m.RunDiffView:
-        data = self._http.request("GET", f"/runs/diff/{run_diff_id}")
+        data = self._http.request("GET", f"/runs/diff/{path_id(run_diff_id)}")
         return m.RunDiffView.model_validate(data["runDiff"])
 
     def set_run_diff_visibility(self, run_diff_id: str, visibility: str) -> m.RunDiffView:
         data = self._http.request(
-            "POST", f"/runs/diff/{run_diff_id}/visibility", json={"visibility": visibility}
+            "POST", f"/runs/diff/{path_id(run_diff_id)}/visibility", json={"visibility": visibility}
         )
         return m.RunDiffView.model_validate(data["runDiff"])
 
@@ -700,18 +700,18 @@ class Workforce(_Base):
         return _EscalationList.validate_python(data["escalations"])
 
     def get_escalation(self, escalation_id: str) -> m.EscalationView:
-        data = self._http.request("GET", f"/workforce/escalations/{escalation_id}")
+        data = self._http.request("GET", f"/workforce/escalations/{path_id(escalation_id)}")
         return m.EscalationView.model_validate(data["escalation"])
 
     def resolve_escalation(self, escalation_id: str, **input: Any) -> dict:
-        data = self._http.request("POST", f"/escalations/{escalation_id}/resolve", json=input)
+        data = self._http.request("POST", f"/escalations/{path_id(escalation_id)}/resolve", json=input)
         return {
             "review": m.HitlReviewView.model_validate(data["review"]),
             "escalation": m.EscalationView.model_validate(data["escalation"]),
         }
 
     def agent_review(self, agent_id: str, *, window: Optional[str] = None) -> m.PerformanceReview:
-        data = self._http.request("GET", f"/workforce/agents/{agent_id}/review", params={"window": window})
+        data = self._http.request("GET", f"/workforce/agents/{path_id(agent_id)}/review", params={"window": window})
         return m.PerformanceReview.model_validate(data)
 
 
@@ -722,11 +722,11 @@ class Certification(_Base):
         payload: dict[str, Any] = {"rating": rating, "body": body}
         if agent_version is not None:
             payload["agentVersion"] = agent_version
-        data = self._http.request("POST", f"/agents/{agent_id}/reviews", json=payload)
+        data = self._http.request("POST", f"/agents/{path_id(agent_id)}/reviews", json=payload)
         return m.VerifiedReviewView.model_validate(data["review"])
 
     def review_eligibility(self, agent_id: str) -> m.ReviewEligibilityView:
-        data = self._http.request("GET", f"/agents/{agent_id}/reviews/eligibility")
+        data = self._http.request("GET", f"/agents/{path_id(agent_id)}/reviews/eligibility")
         return m.ReviewEligibilityView.model_validate(data)
 
     def apply(self, **input: Any) -> m.CertificationView:
@@ -735,19 +735,19 @@ class Certification(_Base):
         return m.CertificationView.model_validate(data["certification"])
 
     def get(self, certification_id: str) -> m.CertificationDetail:
-        data = self._http.request("GET", f"/certifications/{certification_id}")
+        data = self._http.request("GET", f"/certifications/{path_id(certification_id)}")
         return m.CertificationDetail.model_validate(data["certification"])
 
     def list_for_agent(self, agent_id: str) -> List[m.CertificationView]:
-        data = self._http.request("GET", f"/agents/{agent_id}/certifications")
+        data = self._http.request("GET", f"/agents/{path_id(agent_id)}/certifications")
         return _CertificationList.validate_python(data["certifications"])
 
     def verify(self, certification_id: str) -> m.CertVerifyView:
-        data = self._http.request("GET", f"/certifications/{certification_id}/verify")
+        data = self._http.request("GET", f"/certifications/{path_id(certification_id)}/verify")
         return m.CertVerifyView.model_validate(data)
 
     def revoke(self, certification_id: str, reason: str) -> m.CertificationView:
-        data = self._http.request("POST", f"/certifications/{certification_id}/revoke", json={"reason": reason})
+        data = self._http.request("POST", f"/certifications/{path_id(certification_id)}/revoke", json={"reason": reason})
         return m.CertificationView.model_validate(data["certification"])
 
 
@@ -789,7 +789,7 @@ class Enterprise(_Base):
         return m.RbacBindingView.model_validate(data["binding"])
 
     def delete_rbac_binding(self, binding_id: str) -> None:
-        self._http.request("DELETE", f"/admin/rbac/bindings/{binding_id}")
+        self._http.request("DELETE", f"/admin/rbac/bindings/{path_id(binding_id)}")
 
     def deployment(self) -> m.DeploymentInfoView:
         return m.DeploymentInfoView.model_validate(self._http.request("GET", "/admin/deployment"))
@@ -816,11 +816,11 @@ class Insurance(_Base):
         return m.PolicyView.model_validate(data["policy"])
 
     def get_policy(self, policy_id: str) -> m.PolicyView:
-        data = self._http.request("GET", f"/policies/{policy_id}")
+        data = self._http.request("GET", f"/policies/{path_id(policy_id)}")
         return m.PolicyView.model_validate(data["policy"])
 
     def get_policy_sla(self, policy_id: str) -> List[m.SlaStanding]:
-        data = self._http.request("GET", f"/policies/{policy_id}/sla")
+        data = self._http.request("GET", f"/policies/{path_id(policy_id)}/sla")
         return _SlaStandingList.validate_python(data["slaTerms"])
 
     def file_claim(self, *, policy_id: str, sla_term_id: str) -> m.ClaimView:
@@ -837,11 +837,11 @@ class Insurance(_Base):
         return _ClaimList.validate_python(data["claims"])
 
     def get_claim(self, claim_id: str) -> m.ClaimView:
-        data = self._http.request("GET", f"/claims/{claim_id}")
+        data = self._http.request("GET", f"/claims/{path_id(claim_id)}")
         return m.ClaimView.model_validate(data["claim"])
 
     def get_agent_risk(self, agent_id: str) -> m.RiskScoreView:
-        data = self._http.request("GET", f"/agents/{agent_id}/risk")
+        data = self._http.request("GET", f"/agents/{path_id(agent_id)}/risk")
         return m.RiskScoreView.model_validate(data["riskScore"])
 
 
@@ -868,7 +868,7 @@ class Bounties(_Base):
 
     def get(self, bounty_id: str) -> dict:
         """Bounty detail + (for the requester) the leaderboard."""
-        data = self._http.request("GET", f"/bounties/{bounty_id}")
+        data = self._http.request("GET", f"/bounties/{path_id(bounty_id)}")
         result: dict[str, Any] = {"bounty": m.BountyView.model_validate(data["bounty"])}
         if data.get("leaderboard") is not None:
             result["leaderboard"] = _BountyLeaderboardList.validate_python(data["leaderboard"])
@@ -877,21 +877,21 @@ class Bounties(_Base):
     def submit(self, bounty_id: str, *, agent_id: str, agent_version: str) -> m.SubmissionView:
         data = self._http.request(
             "POST",
-            f"/bounties/{bounty_id}/submit",
+            f"/bounties/{path_id(bounty_id)}/submit",
             json={"agentId": agent_id, "agentVersion": agent_version},
         )
         return m.SubmissionView.model_validate(data["submission"])
 
     def get_submission(self, submission_id: str) -> m.SubmissionView:
-        data = self._http.request("GET", f"/submissions/{submission_id}")
+        data = self._http.request("GET", f"/submissions/{path_id(submission_id)}")
         return m.SubmissionView.model_validate(data["submission"])
 
     def award(self, bounty_id: str, *, auto_list: bool = False) -> m.BountyAwardView:
-        data = self._http.request("POST", f"/bounties/{bounty_id}/award", json={"autoList": auto_list})
+        data = self._http.request("POST", f"/bounties/{path_id(bounty_id)}/award", json={"autoList": auto_list})
         return m.BountyAwardView.model_validate(data["award"])
 
     def leaderboard(self, bounty_id: str) -> List[m.BountyLeaderboardRow]:
-        data = self._http.request("GET", f"/bounties/{bounty_id}/leaderboard")
+        data = self._http.request("GET", f"/bounties/{path_id(bounty_id)}/leaderboard")
         return _BountyLeaderboardList.validate_python(data["leaderboard"])
 
 
@@ -950,18 +950,18 @@ class Budgets(_Base):
         return m.BudgetView.model_validate(data["budget"])
 
     def get(self, budget_id: str) -> m.BudgetStatusView:
-        data = self._http.request("GET", f"/budgets/{budget_id}")
+        data = self._http.request("GET", f"/budgets/{path_id(budget_id)}")
         return m.BudgetStatusView.model_validate(data["status"])
 
     def update(self, budget_id: str, **input: Any) -> m.BudgetView:
-        data = self._http.request("PATCH", f"/budgets/{budget_id}", json=input)
+        data = self._http.request("PATCH", f"/budgets/{path_id(budget_id)}", json=input)
         return m.BudgetView.model_validate(data["budget"])
 
     def delete(self, budget_id: str) -> None:
-        self._http.request("DELETE", f"/budgets/{budget_id}")
+        self._http.request("DELETE", f"/budgets/{path_id(budget_id)}")
 
     def status(self, budget_id: str) -> m.BudgetStatusView:
-        data = self._http.request("GET", f"/budgets/{budget_id}/status")
+        data = self._http.request("GET", f"/budgets/{path_id(budget_id)}/status")
         return m.BudgetStatusView.model_validate(data["status"])
 
 
@@ -987,7 +987,7 @@ class Spending(_Base):
         return _SpendingTrendList.validate_python(data["points"])
 
     def mesh_trace(self, root_run_id: str) -> m.MeshTraceView:
-        data = self._http.request("GET", f"/spending/mesh-trace/{root_run_id}")
+        data = self._http.request("GET", f"/spending/mesh-trace/{path_id(root_run_id)}")
         return m.MeshTraceView.model_validate(data["trace"])
 
 
@@ -1068,7 +1068,7 @@ class Gateway(_Base):
 
     def delete_price(self, price_id: str) -> None:
         """Remove one of your prices; that model falls back to the built-in table."""
-        self._http.request("DELETE", f"/gateway/prices/{price_id}")
+        self._http.request("DELETE", f"/gateway/prices/{path_id(price_id)}")
 
 
 class Mesh(_Base):
@@ -1120,7 +1120,7 @@ class Mesh(_Base):
 
     def revoke_grant(self, grant_id: str) -> None:
         """Revoke (soft-delete) a grant. Settled hops are unaffected."""
-        self._http.request("DELETE", f"/mesh/grants/{grant_id}")
+        self._http.request("DELETE", f"/mesh/grants/{path_id(grant_id)}")
 
     # ── Discovery + hire (caller side) ──
     def discover(
@@ -1174,7 +1174,7 @@ class Mesh(_Base):
 
     def get_call(self, call_id: str) -> dict:
         """One hop + its signed callee run."""
-        return self._http.request("GET", f"/mesh/calls/{call_id}")
+        return self._http.request("GET", f"/mesh/calls/{path_id(call_id)}")
 
 
 class Billing(_Base):

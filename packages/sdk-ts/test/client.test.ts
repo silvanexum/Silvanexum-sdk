@@ -138,3 +138,12 @@ test("budgets.list filters by customer scope", async () => {
 
   assert.match(calls[0]!.url, /\/budgets\?scopeType=customer$/);
 });
+
+test("rejects ids that would change the endpoint", async () => {
+  const { fetch, calls } = mockFetch(() => ({ status: 200, json: {} }));
+  const sx = new Silvanexum({ apiKey: "k", baseUrl: "https://api.test", fetch });
+  for (const bad of ["../budgets/abc", "x#y", "x?y=1"]) {
+    await assert.rejects(() => sx.agents.get(bad), /Invalid request path/);
+  }
+  assert.equal(calls.length, 0);
+});

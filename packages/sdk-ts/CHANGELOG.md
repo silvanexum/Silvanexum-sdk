@@ -1,5 +1,11 @@
 # @silvanexum/sdk
 
+## 0.8.1
+
+### Patch Changes
+
+- Ids containing `?` are now rejected, like `..` and `#` already were, so an id can't add query parameters to a request.
+
 ## 0.8.0
 
 ### Minor Changes

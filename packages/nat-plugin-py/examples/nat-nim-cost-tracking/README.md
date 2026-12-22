@@ -8,7 +8,8 @@ the [`silvanexum-nat`](../../README.md) telemetry exporter.
 ## 1. Install
 
 ```bash
-pip install nvidia-nat silvanexum-nat
+# from the root of a clone of this repository (silvanexum-nat is not on PyPI yet)
+pip install nvidia-nat ./packages/nat-plugin-py
 ```
 
 (`nvidia-nat` gives you the `nat` CLI and the `nim` LLM provider;

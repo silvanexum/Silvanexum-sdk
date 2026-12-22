@@ -20,15 +20,19 @@ concurrency:
   group: mcp-registry
   cancel-in-progress: false
 
-permissions:
-  contents: read
-  id-token: write   # GitHub OIDC auth to the MCP Registry
+permissions: {}   # each job grants only what it needs
 
 jobs:
   mcp-registry:
     runs-on: ubuntu-latest
+    environment: mcp-registry
+    permissions:
+      contents: read
+      id-token: write   # GitHub OIDC auth to the MCP Registry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Install mcp-publisher
         run: |

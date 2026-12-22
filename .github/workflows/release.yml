@@ -35,39 +35,34 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-# Least privilege by default: read-only at the workflow level. Each job that
-# needs write/OIDC rights grants exactly what it needs (the npm job below, and
-# the pypi job's own `permissions:`). This stops a compromised tool in the sbom
-# or vsix job from minting an npm/PyPI publish OIDC token or pushing commits.
-permissions:
-  contents: read
+# Least privilege: no rights at the workflow level; each job grants what it needs.
+# Jobs that install dependencies, build or test never hold `id-token: write`. They
+# upload artifacts, and the publish jobs only download and publish those.
+permissions: {}
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. Build everything, drift-check, and let changesets manage versions.
-  #    On a normal push it opens/updates the "Version Packages" PR. When that
-  #    PR merges (i.e. changesets are present), `publish` runs and emits
-  #    `published`/`publishedPackages` so downstream registries fire only then.
+  # 1. npm. `build` compiles, packs and tests with read-only rights. `version`
+  #    lets changesets open/update the "Version Packages" PR on a normal push.
+  #    When no changesets are pending (i.e. that PR has merged), `npm` publishes
+  #    the packed tarballs and emits `published`, so downstream registries fire
+  #    only then. `tag` pushes the release tags.
   # ---------------------------------------------------------------------------
-  npm:
+  build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write       # signed tags + GitHub release notes
-      id-token: write       # npm provenance (OIDC) Trusted Publishing
-      pull-requests: write  # changesets "Version Packages" PR
-    outputs:
-      published: ${{ steps.publish.outputs.published }}
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: pnpm
-      # Trusted Publishing needs npm >= 11.5.1; pnpm 9 publishes through the npm CLI.
-      - run: npm install -g npm@latest && npm --version
-      - run: pnpm install --frozen-lockfile
+      # No package here needs install scripts (esbuild's is only an optimization).
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Generated artifacts are committed; the API-drift gate runs in CI, not in
       # the release path — so publishing has no dependency on the backend repo.
@@ -75,33 +70,135 @@ jobs:
       - run: pnpm -r --filter "./packages/*" build
       - run: pnpm -r --filter "./packages/*" typecheck
 
-      # Changesets opens/updates the "Version Packages" PR while changesets are
-      # pending. Publishing is a separate step so no npm token is ever written:
-      # `changeset publish` → pnpm → npm CLI, which authenticates via GitHub OIDC
-      # (Trusted Publishing). Already-published versions are skipped, so this is
-      # a no-op on pushes that don't bump a version.
+      # `pnpm pack` resolves the workspace:^ ranges, so the tarballs are final.
+      - name: Pack the npm tarballs
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm"
+          for dir in packages/sdk-ts packages/mcp; do
+            (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/npm")
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-tarballs
+          path: ${{ runner.temp }}/npm/*.tgz
+          if-no-files-found: error
+
+      - run: pnpm -r --filter "./packages/*" test
+
+  version:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # push the changeset-release branch
+      pull-requests: write  # changesets "Version Packages" PR
+    outputs:
+      hasChangesets: ${{ steps.changesets.outputs.hasChangesets }}
+    steps:
+      # Keeps its git credentials: the changesets action pushes a branch.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Create or update the release PR
         id: changesets
-        uses: changesets/action@v1
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
         with:
           version: pnpm run version
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Publishes through the npm CLI, which authenticates via GitHub OIDC (Trusted
+  # Publishing), so no npm token is ever written. Already-published versions are
+  # skipped, so this is a no-op on pushes that don't bump a version.
+  npm:
+    needs: [build, version]
+    if: ${{ needs.version.outputs.hasChangesets == 'false' }}
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write       # npm provenance (OIDC) Trusted Publishing
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      tags: ${{ steps.publish.outputs.tags }}
+    steps:
+      # Trusted Publishing needs npm >= 11.5.1, which Node 24 bundles.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-tarballs
+          path: ${{ runner.temp }}/npm
       - name: Publish to npm (Trusted Publishing)
         id: publish
-        if: ${{ steps.changesets.outputs.hasChangesets == 'false' }}
         run: |
-          set -o pipefail
-          bash scripts/publish-npm.sh 2>&1 | tee publish.log
-          if grep -q "New tag:" publish.log; then
+          set -euo pipefail
+          npm_version=$(npm --version)
+          if [ "$(printf '%s\n' 11.5.1 "$npm_version" | sort -V | head -n1)" != 11.5.1 ]; then
+            echo "::error::npm $npm_version is too old for Trusted Publishing (needs 11.5.1)"
+            exit 1
+          fi
+
+          tags=""
+          for name in @silvanexum/sdk @silvanexum/mcp; do   # sdk first: mcp depends on it
+            prefix=${name#@}
+            files=("$RUNNER_TEMP/npm/${prefix/\//-}"-*.tgz)
+            if [ "${#files[@]}" -ne 1 ] || [ ! -f "${files[0]}" ]; then
+              echo "::error::expected exactly one tarball for $name"
+              exit 1
+            fi
+            version=$(tar -xOzf "${files[0]}" package/package.json \
+              | jq -r --arg name "$name" 'select(.name == $name) | .version')
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*$ ]]; then
+              echo "::error::unexpected name or version in the $name tarball"
+              exit 1
+            fi
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "skip $name@$version (already on npm)"
+              continue
+            fi
+            echo "publishing $name@$version"
+            if ! npm publish "${files[0]}" --access public --provenance --ignore-scripts; then
+              # npm keeps processing an upload for a few minutes after accepting it, so a
+              # follow-up run can collide with it (E409). If the version landed, that's fine.
+              sleep 30
+              if npm view "$name@$version" version >/dev/null 2>&1; then
+                echo "skip $name@$version (published by an earlier run)"
+                continue
+              fi
+              exit 1
+            fi
+            tags="$tags $name@$version"
+          done
+
+          echo "tags=${tags# }" >> "$GITHUB_OUTPUT"
+          if [ -n "$tags" ]; then
             echo "published=true" >> "$GITHUB_OUTPUT"
-            # Tag the release so the GitHub release / SBOM steps can find it.
-            git push origin --tags
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
-        # Provenance is on (scripts/publish-npm.sh --provenance) now that the repo is public.
+
+  tag:
+    needs: npm
+    if: ${{ needs.npm.outputs.published == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # push the release tags
+    steps:
+      # Keeps its git credentials: this job pushes.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Tag the release
+        env:
+          TAGS: ${{ needs.npm.outputs.tags }}
+        run: |
+          for tag in $TAGS; do
+            git tag "$tag"
+            git push origin "refs/tags/$tag"
+          done
 
   # ---------------------------------------------------------------------------
   # 2. SBOM (CycloneDX) for the published version, attached to the GH release.
@@ -110,16 +207,20 @@ jobs:
     needs: npm
     if: ${{ needs.npm.outputs.published == 'true' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 20, cache: pnpm }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: { python-version: "3.12" }
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: bash scripts/sbom.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: sbom, path: sbom/, if-no-files-found: error }
 
   # ---------------------------------------------------------------------------
@@ -129,12 +230,51 @@ jobs:
   #    version-synced release lands together. The `pypi-sdk` / `pypi-mcp` / `pypi-relay`
   #    Environments carry the Trusted-Publishing config; absent them, this job is inert.
   # ---------------------------------------------------------------------------
-  pypi:
+  pypi-build:
     needs: npm
     # Runs on a version-synced SDK publish OR on a manual dispatch with
     # publish_pypi=true (PyPI versions are decoupled from npm, so this lets us
     # ship the Python packages without churning an npm release). always() lets the
     # manual path run regardless of the npm job's changeset outcome.
+    if: ${{ always() && (needs.npm.outputs.published == 'true' || (github.event_name == 'workflow_dispatch' && inputs.publish_pypi)) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false   # one package failing must not cancel the others' uploads
+      matrix:
+        include:
+          # test-deps: same installs as ci.yml (the in-repo `silvanexum` first).
+          - pkg: sdk-py
+            test-deps: '-e ".[dev]"'
+          - pkg: mcp-py
+            test-deps: '-e ../sdk-py -e . pytest'
+          - pkg: relay-plugin-py
+            test-deps: '-e ../sdk-py -e ".[dev]" "nemo-relay-plugin>=0.11,<1" "nemo-relay-cli-bin>=0.11,<1"'
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.pkg }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: { python-version: "3.12" }
+      - run: pip install build
+      - run: python -m build
+      - run: pip install ${{ matrix.test-deps }}
+      - run: python -m pytest -q
+      # Uploaded last, so a package that fails its tests has nothing to publish.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pypi-${{ matrix.pkg }}
+          path: packages/${{ matrix.pkg }}/dist/
+          if-no-files-found: error
+
+  pypi:
+    needs: [npm, pypi-build]
+    # Same condition as pypi-build. always() keeps the packages independent: the
+    # leg whose build failed stops at the download, the others still publish.
     if: ${{ always() && (needs.npm.outputs.published == 'true' || (github.event_name == 'workflow_dispatch' && inputs.publish_pypi)) }}
     runs-on: ubuntu-latest
     # Each package gets its OWN PyPI Environment so the Trusted-Publishing
@@ -144,8 +284,6 @@ jobs:
     environment: ${{ matrix.environment }}
     permissions:
       id-token: write     # OIDC token for Trusted Publishing
-      contents: read      # a job-level permissions block replaces the default set,
-                          # so checkout of this PRIVATE repo needs read granted back
     strategy:
       fail-fast: false   # one package failing must not cancel the others' uploads
       matrix:
@@ -156,19 +294,15 @@ jobs:
             environment: pypi-mcp
           - pkg: relay-plugin-py
             environment: pypi-relay
-    defaults:
-      run:
-        working-directory: packages/${{ matrix.pkg }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install build
-      - run: python -m build
-      - name: Publish to PyPI (Trusted Publishing + sigstore attestation)
-        uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          packages-dir: packages/${{ matrix.pkg }}/dist
+          name: pypi-${{ matrix.pkg }}
+          path: dist
+      - name: Publish to PyPI (Trusted Publishing + sigstore attestation)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
           attestations: true
           # An unchanged package (same version) is a no-op, not a failure.
           skip-existing: true
@@ -182,12 +316,39 @@ jobs:
   #    Open VSX: Trusted Publishing once the namespace registration exists;
   #    until then it falls back to the OVSX_PAT secret, and skips if neither.
   # ---------------------------------------------------------------------------
-  vsix:
+  vsix-build:
     needs: npm
     # Runs on an SDK publish (carried along) OR on a manual dispatch with
     # publish_vsix=true. always() lets the manual path run independently of the
     # npm job's result (the extension version is decoupled from the SDK).
     if: ${{ always() && (needs.npm.outputs.published == 'true' || (github.event_name == 'workflow_dispatch' && inputs.publish_vsix)) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 20, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter silvanexum-vscode build
+      - run: pnpm --filter silvanexum-vscode test
+      # vsce/ovsx are one-shot tools (pnpm dlx), not committed deps.
+      - name: Package VSIX
+        working-directory: packages/vscode
+        run: pnpm dlx @vscode/vsce@^4 package --no-dependencies -o "$RUNNER_TEMP/silvanexum.vsix"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vsix
+          path: ${{ runner.temp }}/silvanexum.vsix
+          if-no-files-found: error
+
+  vsix:
+    needs: [npm, vsix-build]
+    # Same condition as vsix-build, which must have succeeded.
+    if: ${{ always() && needs.vsix-build.result == 'success' && (needs.npm.outputs.published == 'true' || (github.event_name == 'workflow_dispatch' && inputs.publish_vsix)) }}
     runs-on: ubuntu-latest
     environment: vsx
     permissions:
@@ -198,16 +359,18 @@ jobs:
       # visible to that step's own `if:`).
       HAS_OVSX_PAT: ${{ secrets.OVSX_PAT != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter silvanexum-vscode build
-      # vsce/ovsx are one-shot tools (pnpm dlx), not committed deps.
-      - name: Package VSIX
-        working-directory: packages/vscode
-        run: pnpm dlx @vscode/vsce@^4 package --no-dependencies -o "$RUNNER_TEMP/silvanexum.vsix"
+      # The checkout only supplies package.json (pnpm version, vsce's working
+      # directory). Workspace dependencies are not installed here.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 20 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vsix
+          path: ${{ runner.temp }}
 
       - name: Publish to VS Code Marketplace (Trusted Publishing)
         working-directory: packages/vscode
@@ -222,8 +385,3 @@ jobs:
       - name: Open VSX skipped
         if: ${{ env.HAS_OVSX_PAT != 'true' }}
         run: echo "::notice::Open VSX publish skipped (namespace trusted publisher not registered yet and no OVSX_PAT)."
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vsix
-          path: ${{ runner.temp }}/silvanexum.vsix

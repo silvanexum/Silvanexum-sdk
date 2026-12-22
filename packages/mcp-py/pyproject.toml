@@ -17,7 +17,7 @@ classifiers = [
   "Intended Audience :: Developers",
 ]
 dependencies = [
-  "mcp>=1.2,<2",
+  "mcp>=1.2,<3",
   "silvanexum>=0.5.1,<1",
 ]
 

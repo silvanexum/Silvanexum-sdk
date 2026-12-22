@@ -21,7 +21,7 @@ dependencies = [
   # The Python authoring SDK for NeMo Relay out-of-process grpc-v1 worker
   # plugins. No upper bound within 0.x so compatible Relay releases satisfy it;
   # CI validates against the pinned release.
-  "nemo-relay-plugin>=0.11,<1",
+  "nemo-relay-plugin>=0.11,<2",
   "silvanexum>=0.3,<1",
 ]
 

@@ -77,7 +77,7 @@ jobs:
           for dir in packages/sdk-ts packages/mcp; do
             (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/npm")
           done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-tarballs
           path: ${{ runner.temp }}/npm/*.tgz
@@ -220,7 +220,7 @@ jobs:
         with: { python-version: "3.12" }
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: bash scripts/sbom.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: sbom, path: sbom/, if-no-files-found: error }
 
   # ---------------------------------------------------------------------------
@@ -265,7 +265,7 @@ jobs:
       - run: pip install ${{ matrix.test-deps }}
       - run: python -m pytest -q
       # Uploaded last, so a package that fails its tests has nothing to publish.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pypi-${{ matrix.pkg }}
           path: packages/${{ matrix.pkg }}/dist/
@@ -339,7 +339,7 @@ jobs:
       - name: Package VSIX
         working-directory: packages/vscode
         run: pnpm dlx @vscode/vsce@^4 package --no-dependencies -o "$RUNNER_TEMP/silvanexum.vsix"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vsix
           path: ${{ runner.temp }}/silvanexum.vsix

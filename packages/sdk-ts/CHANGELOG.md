@@ -1,5 +1,11 @@
 # @silvanexum/sdk
 
+## 0.8.2
+
+### Patch Changes
+
+- 7a8fc59: Anthropic 1-hour cache writes are now reported separately (`cacheWrite1hTokens`), so they are priced at 2x input instead of 1.25x. `track()` and `usageFromResponse` read them from the response; pass the field to `record()` if you report usage yourself.
+
 ## 0.8.1
 
 ### Patch Changes

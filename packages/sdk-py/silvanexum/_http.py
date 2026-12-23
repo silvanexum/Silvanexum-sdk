@@ -23,7 +23,7 @@ _RETRYABLE = {408, 409, 429, 500, 502, 503, 504}
 # HTTP-idempotent methods; a bare POST/PATCH is retried only when it carries an
 # idempotency-key (else a transient failure could duplicate a run/hop/charge).
 _IDEMPOTENT_METHODS = {"GET", "HEAD", "DELETE", "PUT"}
-_VERSION = "0.5.1"
+_VERSION = "0.5.2"
 _UNSAFE_ID = re.compile(r"\.\.|[/\\?#%\x00-\x1f\x7f]")
 _UNSAFE_PATH = re.compile(r"\.\.|[\\?#]|%2e|%2f|%5c", re.IGNORECASE)
 

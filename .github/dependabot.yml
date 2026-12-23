@@ -18,6 +18,10 @@ updates:
     groups:
       npm:
         update-types: [minor, patch]
+    ignore:
+      # Must not be newer than engines.vscode, or vsce refuses to package the extension.
+      # Raise both together by hand.
+      - dependency-name: "@types/vscode"
 
   - package-ecosystem: pip
     directories:

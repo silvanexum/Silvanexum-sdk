@@ -83,12 +83,16 @@ def usage_from_response(provider: str, response: Any) -> Dict[str, int]:
         u = _as_dict(r.get("usage"))
         read = _n(u.get("cache_read_input_tokens"))
         write = _n(u.get("cache_creation_input_tokens"))
-        return {
+        write_1h = min(_n(_as_dict(u.get("cache_creation")).get("ephemeral_1h_input_tokens")), write)
+        usage = {
             "inputTokens": _n(u.get("input_tokens")) + read + write,
             "outputTokens": _n(u.get("output_tokens")),
             "cacheReadTokens": read,
             "cacheWriteTokens": write,
         }
+        if write_1h:
+            usage["cacheWrite1hTokens"] = write_1h
+        return usage
     if provider == "google":
         u = _as_dict(r.get("usageMetadata") or r.get("usage_metadata"))
 
@@ -124,14 +128,21 @@ class Tracked:
         output_tokens: int,
         cache_read_tokens: int = 0,
         cache_write_tokens: int = 0,
+        cache_write_1h_tokens: int = 0,
     ) -> None:
-        """Report usage you counted yourself (e.g. accumulated over a stream)."""
+        """Report usage you counted yourself (e.g. accumulated over a stream).
+
+        ``cache_write_1h_tokens`` is the part of ``cache_write_tokens`` written with a
+        1-hour TTL (Anthropic), priced at 2x input instead of 1.25x.
+        """
         self.usage = {
             "inputTokens": input_tokens,
             "outputTokens": output_tokens,
             "cacheReadTokens": cache_read_tokens,
             "cacheWriteTokens": cache_write_tokens,
         }
+        if cache_write_1h_tokens:
+            self.usage["cacheWrite1hTokens"] = cache_write_1h_tokens
 
 
 class _Track:
@@ -295,10 +306,12 @@ class Meter:
         trace_id: Optional[str] = None,
         occurred_at: Optional[str] = None,
         reservation_id: Optional[str] = None,
+        cache_write_1h_tokens: int = 0,
     ) -> Dict[str, Any]:
         """Report one provider call. Priced server-side. Returns ``{"recorded", "costCredits"}``.
 
-        ``reservation_id`` settles the hold from :meth:`reserve`.
+        ``reservation_id`` settles the hold from :meth:`reserve`. ``cache_write_1h_tokens``
+        is the part of ``cache_write_tokens`` written with a 1-hour TTL (Anthropic).
         """
         event = {
             "provider": provider,
@@ -307,6 +320,7 @@ class Meter:
             "outputTokens": output_tokens,
             "cacheReadTokens": cache_read_tokens,
             "cacheWriteTokens": cache_write_tokens,
+            "cacheWrite1hTokens": cache_write_1h_tokens or None,
             "latencyMs": latency_ms,
             "status": status,
             "agent": agent,
@@ -337,6 +351,7 @@ class Meter:
             output_tokens=u["outputTokens"],
             cache_read_tokens=u["cacheReadTokens"],
             cache_write_tokens=u["cacheWriteTokens"],
+            cache_write_1h_tokens=u.get("cacheWrite1hTokens", 0),
             latency_ms=latency_ms,
             agent=agent,
             customer=customer,

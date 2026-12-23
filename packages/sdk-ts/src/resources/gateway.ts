@@ -21,6 +21,8 @@ export interface GatewayUsage {
     outputTokens: number;
     cacheReadTokens: number;
     cacheWriteTokens: number;
+    /** The part of cacheWriteTokens written with a 1-hour TTL. */
+    cacheWrite1hTokens?: number;
     costCredits: string;
     status: string;
     traceId: string | null;

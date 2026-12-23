@@ -10,6 +10,8 @@ export interface MeterUsage {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** The part of cacheWriteTokens written with a 1-hour TTL (Anthropic), priced at 2x input instead of 1.25x. */
+  cacheWrite1hTokens?: number;
 }
 
 export interface MeterAttribution {
@@ -92,7 +94,14 @@ export function usageFromResponse(provider: Exclude<MeterProvider, "other">, res
       const u = obj(r.usage);
       const read = num(u.cache_read_input_tokens);
       const write = num(u.cache_creation_input_tokens);
-      return { inputTokens: num(u.input_tokens) + read + write, outputTokens: num(u.output_tokens), cacheReadTokens: read, cacheWriteTokens: write };
+      const write1h = Math.min(num(obj(u.cache_creation).ephemeral_1h_input_tokens), write);
+      return {
+        inputTokens: num(u.input_tokens) + read + write,
+        outputTokens: num(u.output_tokens),
+        cacheReadTokens: read,
+        cacheWriteTokens: write,
+        ...(write1h > 0 ? { cacheWrite1hTokens: write1h } : {}),
+      };
     }
     case "google": {
       const u = obj(r.usageMetadata);

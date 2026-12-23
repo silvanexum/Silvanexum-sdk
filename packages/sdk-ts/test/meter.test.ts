@@ -205,3 +205,26 @@ test("failOpen still throws on a real budget block", async () => {
   const sx = new Silvanexum({ apiKey: "sx_test", baseUrl: "https://api.test", fetch, maxRetries: 0 });
   await assert.rejects(sx.meter.track("openai", "gpt-5", { check: true, failOpen: true }, async () => 1), BudgetExceededError);
 });
+
+test("Anthropic 1-hour cache writes are reported separately, from a response and from a stream", async () => {
+  const usage = {
+    input_tokens: 100, output_tokens: 1, cache_creation_input_tokens: 500,
+    cache_creation: { ephemeral_5m_input_tokens: 200, ephemeral_1h_input_tokens: 300 },
+  };
+  const expected = { inputTokens: 600, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 500, cacheWrite1hTokens: 300 };
+  assert.deepEqual(usageFromResponse("anthropic", { usage }), expected);
+
+  const { fetch, calls } = mockFetch(() => ({ status: 200, json: { recorded: 1, costCredits: 0.1 } }));
+  const sx = new Silvanexum({ apiKey: "sx_test", baseUrl: "https://api.test", fetch });
+  const stream = await sx.meter.track("anthropic", "claude-sonnet-5-5", {}, async () =>
+    (async function* () {
+      yield { type: "message_start", message: { usage } };
+      yield { type: "message_delta", usage: { output_tokens: 40 } };
+    })(),
+  );
+  for await (const _ of stream);
+  const [event] = (calls[0]!.body as { events: Array<Record<string, unknown>> }).events;
+  assert.equal(event!.cacheWriteTokens, 500);
+  assert.equal(event!.cacheWrite1hTokens, 300);
+  assert.equal(event!.outputTokens, 40);
+});

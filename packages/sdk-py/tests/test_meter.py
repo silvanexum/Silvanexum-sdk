@@ -222,3 +222,33 @@ def test_fail_open_still_raises_on_a_real_budget_block():
     with pytest.raises(BudgetExceededError):
         with sx.meter.track("openai", "gpt-5", check=True, fail_open=True):
             pass
+
+
+def test_anthropic_1h_cache_writes_are_reported_separately():
+    response = {
+        "usage": {
+            "input_tokens": 100,
+            "output_tokens": 40,
+            "cache_creation_input_tokens": 500,
+            "cache_creation": {"ephemeral_5m_input_tokens": 200, "ephemeral_1h_input_tokens": 300},
+        }
+    }
+    expected = {"inputTokens": 600, "outputTokens": 40, "cacheReadTokens": 0, "cacheWriteTokens": 500, "cacheWrite1hTokens": 300}
+    assert usage_from_response("anthropic", response) == expected
+
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content)["events"][0])
+        return httpx.Response(200, json={"recorded": 1, "costCredits": 0.1})
+
+    sx = make_client(handler)
+    sx.meter.record_response("anthropic", "claude-sonnet-5-5", response)
+    with sx.meter.track("anthropic", "claude-sonnet-5-5") as t:
+        t.response(response)
+    with sx.meter.track("anthropic", "claude-sonnet-5-5") as t:
+        t.set_usage(input_tokens=600, output_tokens=40, cache_write_tokens=500, cache_write_1h_tokens=300)
+    assert [{k: e[k] for k in expected} for e in seen] == [expected] * 3
+
+    sx.meter.record(provider="openai", model="gpt-4o", input_tokens=1, output_tokens=1)
+    assert "cacheWrite1hTokens" not in seen[-1]
